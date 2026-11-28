@@ -275,11 +275,44 @@ test_implementation_blob_check() {
   [[ ! -e $result_file ]]
 }
 
-test_ignored_bytecode_is_rejected() {
+assert_checkout_fixture_is_unused() {
+  local checkout=$1 fixture=$2 result_file=$3
+  local output_file="$checkout.log"
+  local status=0
+  (
+    cd "$checkout"
+    TMPDIR="$scratch_directory" bash "$runner" "$checkout" "$result_file" "$(uname -m)" "$python_executable"
+  ) >"$output_file" 2>&1 || status=$?
+  if grep -F 'FIDO_CHECKOUT_FIXTURE_READ' "$output_file" >/dev/null; then
+    printf 'checker selected checkout fixture: %s\n' "$fixture" >&2
+    cat "$output_file" >&2
+    return 1
+  fi
+  if ((status != 0)); then
+    cat "$output_file" >&2
+    return "$status"
+  fi
+  assert_both_modes_passed "$result_file"
+}
+
+test_checkout_shadow_is_excluded() {
+  local relative_path=$1
+  local checkout="$scratch_directory/shadow-${relative_path//\//-}"
+  local fixture="$checkout/$relative_path"
+
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  mkdir -p "${fixture%/*}"
+  # Parsing this line reports its marker before Python can execute any fixture code.
+  printf 'FIDO_CHECKOUT_FIXTURE_READ = )\n' >"$fixture"
+  printf '/%s\n' "$relative_path" >>"$checkout/.git/info/exclude"
+  git -C "$checkout" check-ignore -q -- "$relative_path"
+  assert_checkout_fixture_is_unused "$checkout" "$fixture" "$checkout-result.json"
+}
+
+test_checkout_bytecode_is_excluded() {
   local variant=$1
   local checkout="$scratch_directory/bytecode-$variant"
   local result_file="$checkout-result.json"
-  local output_file="$checkout.log"
   local cache_file ignored_path
 
   git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
@@ -306,14 +339,7 @@ PYTHON
 )
   git -C "$checkout" check-ignore -q -- "${ignored_path:-$cache_file}"
   [[ -z $(git -C "$checkout" status --porcelain=v1 --untracked-files=all) ]]
-  if TMPDIR="$scratch_directory" \
-    bash "$runner" "$checkout" "$result_file" "$(uname -m)" "$python_executable" \
-    >"$output_file" 2>&1; then
-    printf 'expected ignored bytecode to be rejected: %s\n' "$cache_file" >&2
-    return 1
-  fi
-  grep -F 'source checkout contains Python bytecode' "$output_file" >/dev/null
-  [[ ! -e $result_file ]]
+  assert_checkout_fixture_is_unused "$checkout" "$cache_file" "$result_file"
 }
 
 test_unrelated_bytecode_is_accepted() {
@@ -343,15 +369,15 @@ test_unrelated_bytecode_is_accepted() {
 test_checker_failure_propagation() {
   local output_file="$scratch_directory/checker-failure.log"
   local result_file="$scratch_directory/checker-failure.json"
-  local missing_temporary_root="$scratch_directory/missing"
+  local temporary_root=$1 expected_error=$2
 
-  if TMPDIR="$missing_temporary_root" \
+  if TMPDIR="$temporary_root" \
     bash "$runner" "$source_root" "$result_file" "$(uname -m)" "$python_executable" \
     >"$output_file" 2>&1; then
     printf 'expected direct checker failures to fail the qualification run\n' >&2
     return 1
   fi
-  grep -F 'RuntimeError: TMPDIR is unavailable' "$output_file" >/dev/null
+  grep -F "RuntimeError: $expected_error" "$output_file" >/dev/null
   "$python_executable" -I -S -B - "$result_file" <<'PY'
 import json
 import pathlib
@@ -369,8 +395,12 @@ test_imported_dependency_digest_rejection() {
   local output_file="$scratch_directory/dependency-mismatch.log"
   local disposable_root="$scratch_directory/dependency-tmp"
 
-  mkdir "$controlled_source" "$disposable_root"
-  cp -R "$source_root/." "$controlled_source"
+  local original replacement
+  mkdir "$disposable_root"
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$controlled_source"
+  original=$(git -C "$controlled_source" rev-parse HEAD:adapters/fido-custody-v1.md)
+  replacement=$(git -C "$controlled_source" hash-object -w --stdin </dev/null)
+  git -C "$controlled_source" replace "$original" "$replacement"
   TMPDIR="$disposable_root" \
     bash "$runner" "$controlled_source" "$control_result" "$(uname -m)" "$python_executable"
 
@@ -553,8 +583,12 @@ main() {
   done
   test_forwarding_python_wrapper_is_rejected_without_execution
   for variant in normal optimized mixed-case linked; do
-    test_ignored_bytecode_is_rejected "$variant"
+    test_checkout_bytecode_is_excluded "$variant"
   done
+  test_checkout_shadow_is_excluded adapters/fido_custody/__init__.py
+  test_checkout_shadow_is_excluded fractions.py
+  # The launcher binds this namespace itself. The cancellation callers import it afresh.
+  test_checkout_shadow_is_excluded adapters/__init__.py
   test_unrelated_bytecode_is_accepted target
   test_unrelated_bytecode_is_accepted linked-environment
   test_ambient_python_packages_are_excluded
@@ -562,7 +596,8 @@ main() {
   test_source_contained_result_request_preserves_source
   test_result_links_do_not_mutate_source
   test_source_identity_rejection
-  test_checker_failure_propagation
+  test_checker_failure_propagation "$scratch_directory/missing" "TMPDIR is unavailable"
+  test_checker_failure_propagation "$source_root" "TMPDIR must be outside the source checkout"
   test_imported_dependency_digest_rejection
   test_successful_candidate_run_records_observations
   printf 'fido custody qualification runner tests passed\n'

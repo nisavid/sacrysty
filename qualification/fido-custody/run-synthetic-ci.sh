@@ -4,12 +4,16 @@ set -euo pipefail
 readonly expected_source_revision=d8d18a0a980b129c51ff6604979ec9b9beb4ac97
 readonly checker_launcher='import importlib
 import importlib.machinery
+import os
 import pathlib
 import runpy
 import sys
 import types
 
 root = pathlib.Path(sys.argv[1]).resolve()
+checkout = pathlib.Path(sys.argv[2])
+if pathlib.Path(os.environ["TMPDIR"]).is_relative_to(checkout):
+    raise RuntimeError("TMPDIR must be outside the source checkout")
 sys.path.insert(0, str(root))
 for package_name in ("adapters", "conformance"):
     package_path = root / package_name
@@ -92,14 +96,17 @@ except IsADirectoryError:
 PY
 }
 
-verify_source_inputs() {
-  "$python_executable" -I -S -B - "$source_root" <<'PYTHON'
+export_verified_source_inputs() {
+  "$python_executable" -I -S -B - "$source_root" "$expected_source_revision" "$export_root" <<'PYTHON'
 import hashlib
 import json
 import pathlib
+import subprocess
 import sys
 
 root = pathlib.Path(sys.argv[1])
+revision = sys.argv[2]
+export = pathlib.Path(sys.argv[3])
 expected = {
     "adapters/fido-custody-v1.md": "3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c",
     "adapters/fido_custody.py": "93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7",
@@ -109,19 +116,23 @@ expected = {
     "sacrysty_runtime/process_groups.py": "024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662",
     "sacrysty_runtime/strict_json.py": "6ac33fd9ea97c03b5a0dcb24a62cab599dc6fbf58703f343f96c48e3d526d79e",
 }
+verified = {}
 for path, digest in expected.items():
     observed = hashlib.sha256((root / path).read_bytes()).hexdigest()
     if observed != digest:
         sys.exit(f"source digest mismatch for {path}: expected {digest}, observed {observed}")
 
-for directory in (root, root / "adapters", root / "conformance", root / "sacrysty_runtime"):
-    for location in (directory, directory / "__pycache__"):
-        if not location.is_dir():
-            continue
-        for path in location.iterdir():
-            if path.name.lower().endswith(".pyc") and path.is_file():
-                sys.exit(f"source checkout contains Python bytecode: {path.relative_to(root)}")
-print(json.dumps(expected))
+    blob = subprocess.check_output(
+        ["git", "--no-replace-objects", "-C", root, "cat-file", "blob", f"{revision}:{path}"]
+    )
+    blob_digest = hashlib.sha256(blob).hexdigest()
+    if blob_digest != digest:
+        sys.exit(f"source blob digest mismatch for {path}: expected {digest}, observed {blob_digest}")
+    destination = export / path
+    destination.parent.mkdir(exist_ok=True)
+    destination.write_bytes(blob)
+    verified[path] = blob_digest
+print(json.dumps(verified))
 PYTHON
 }
 
@@ -175,14 +186,14 @@ PY
   printf '%s\n' "$resolved"
 }
 
-main() {
+main() (
   if (($# != 4)); then
     printf 'usage: %s SOURCE_ROOT RESULT_FILE EXPECTED_ARCH PYTHON_EXECUTABLE\n' "$0" >&2
     return 2
   fi
 
   local prerequisite
-  for prerequisite in cmp git mkdir od realpath tr uname; do
+  for prerequisite in cmp git mkdir mktemp od realpath rm tr uname; do
     if ! command -v "$prerequisite" >/dev/null; then
       printf 'required command is unavailable: %s\n' "$prerequisite" >&2
       return 2
@@ -243,17 +254,19 @@ main() {
   invalidate_result_entry "$resolved_result_file"
 
   source_root=$resolved_source_root
-  observed_source_revision=$(git -C "$source_root" rev-parse --verify "HEAD^{commit}")
+  observed_source_revision=$(git --no-replace-objects -C "$source_root" rev-parse --verify "HEAD^{commit}")
   if [[ $observed_source_revision != "$expected_source_revision" ]]; then
     printf 'source revision mismatch: expected %s, observed %s\n' \
       "$expected_source_revision" "$observed_source_revision" >&2
     exit 1
   fi
 
-  local verified_source_digests
-  verified_source_digests=$(verify_source_inputs)
+  local export_root verified_source_digests
+  export_root=$(mktemp -d "$resolved_result_parent/.fido-qualification-source.XXXXXX")
+  trap 'rm -rf -- "$export_root"' EXIT
+  verified_source_digests=$(export_verified_source_inputs)
 
-  source_status_before=$(git -C "$source_root" status --porcelain=v1 --untracked-files=all)
+  source_status_before=$(git --no-replace-objects -C "$source_root" status --porcelain=v1 --untracked-files=all)
   if [[ -n $source_status_before ]]; then
     printf 'source checkout is not clean before checks\n' >&2
     exit 1
@@ -308,15 +321,27 @@ main() {
     exit 1
   fi
 
-  export PYTHONDONTWRITEBYTECODE=1
+  # Resolve the caller's temporary storage before changing the working directory.
+  local checker_tmpdir
+  checker_tmpdir=$("$python_executable" -I -S -B - <<'PY'
+import os
+import pathlib
+import tempfile
+
+configured = os.environ.get("TMPDIR")
+print(pathlib.Path(configured if configured is not None else tempfile.gettempdir()).resolve())
+PY
+)
+  cd "$export_root"
+  export TMPDIR="$checker_tmpdir" PYTHONDONTWRITEBYTECODE=1
   set +e
-  "$python_executable" -I -S -B -c "$checker_launcher" "$source_root"
+  "$python_executable" -I -S -B -c "$checker_launcher" "$export_root" "$source_root"
   normal_exit=$?
-  "$python_executable" -I -S -B -O -c "$checker_launcher" "$source_root"
+  "$python_executable" -I -S -B -O -c "$checker_launcher" "$export_root" "$source_root"
   optimized_exit=$?
   set -e
 
-  source_status_after=$(git -C "$source_root" status --porcelain=v1 --untracked-files=all)
+  source_status_after=$(git --no-replace-objects -C "$source_root" status --porcelain=v1 --untracked-files=all)
   if [[ -z $source_status_after ]]; then
     clean_after=true
   else
@@ -456,6 +481,6 @@ PY
   if ((normal_exit != 0 || optimized_exit != 0)) || [[ $clean_after != true ]]; then
     return 1
   fi
-}
+)
 
 main "$@"
