@@ -729,7 +729,12 @@ main() {
   implementation_revision=$(git -C "$root_directory" rev-parse --verify "HEAD^{commit}")
   scratch_directory=$(mktemp -d "$TEST_TMPDIR/fido-qualification-tdd.XXXXXX")
   scratch_directory=$(realpath -- "$scratch_directory")
-  trap 'rm -rf -- "$scratch_directory"' EXIT
+  trap '
+    if [[ -d "$scratch_directory/lookup-inaccessible" ]]; then
+      chmod u+rwx "$scratch_directory/lookup-inaccessible"
+    fi
+    rm -rf -- "$scratch_directory"
+  ' EXIT
 
   local script state
   for script in run-synthetic-ci.sh test-run-synthetic-ci.sh; do
