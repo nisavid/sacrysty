@@ -89,10 +89,12 @@ and build or tool caches in the supplied checkout can stay in place. The
 runner resolves the configured `TMPDIR` from the caller’s working directory,
 or uses Python’s default temporary directory when unset. Before allocating
 the export, it requires an existing directory whose resolved path is neither
-the original checkout path nor a child of that path. If temporary storage is
-unavailable or fails that check, both checker modes report failure. The runner
-removes its allocated export on exit and checks the original checkout for
-changes.
+the original checkout path nor a child of that path. If allocation or a write
+to the export fails, the runner still verifies every declared input. When
+preflight otherwise succeeds and the result destination is writable, it
+records a failed result with both mode exits equal to 1. Neither checker
+loads a partial export. The runner removes its allocated export on exit and
+checks the original checkout for changes.
 
 The workflow runs the behavioral harness with a writable `TEST_TMPDIR`
 relative to the job's temporary directory. The harness resolves its scratch

@@ -275,26 +275,6 @@ test_implementation_blob_check() {
   [[ ! -e $result_file ]]
 }
 
-assert_checkout_fixture_is_unused() {
-  local checkout=$1 fixture=$2 result_file=$3
-  local output_file="$checkout.log"
-  local status=0
-  (
-    cd "$checkout"
-    TMPDIR="$scratch_directory" bash "$runner" "$checkout" "$result_file" "$(uname -m)" "$python_executable"
-  ) >"$output_file" 2>&1 || status=$?
-  if grep -F 'FIDO_CHECKOUT_FIXTURE_READ' "$output_file" >/dev/null; then
-    printf 'checker selected checkout fixture: %s\n' "$fixture" >&2
-    cat "$output_file" >&2
-    return 1
-  fi
-  if ((status != 0)); then
-    cat "$output_file" >&2
-    return "$status"
-  fi
-  assert_both_modes_passed "$result_file"
-}
-
 test_checkout_shadow_is_excluded() {
   local relative_path=$1
   local checkout="$scratch_directory/shadow-${relative_path//\//-}"
@@ -306,40 +286,22 @@ test_checkout_shadow_is_excluded() {
   printf 'FIDO_CHECKOUT_FIXTURE_READ = )\n' >"$fixture"
   printf '/%s\n' "$relative_path" >>"$checkout/.git/info/exclude"
   git -C "$checkout" check-ignore -q -- "$relative_path"
-  assert_checkout_fixture_is_unused "$checkout" "$fixture" "$checkout-result.json"
-}
-
-test_checkout_bytecode_is_excluded() {
-  local variant=$1
-  local checkout="$scratch_directory/bytecode-$variant"
-  local result_file="$checkout-result.json"
-  local cache_file ignored_path
-
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
-  printf '\n*.[pP][yY][cC]\n' >>"$checkout/.git/info/exclude"
-  if [[ $variant == linked ]]; then
-    ignored_path=adapters/__pycache__
-    mkdir "$scratch_directory/adapter-cache"
-    ln -s "$scratch_directory/adapter-cache" "$checkout/$ignored_path"
-    printf '/%s\n' "$ignored_path" >>"$checkout/.git/info/exclude"
+  local output_file="$checkout.log"
+  local status=0
+  (
+    cd "$checkout"
+    TMPDIR="$scratch_directory" bash "$runner" "$checkout" "$checkout-result.json" "$(uname -m)" "$python_executable"
+  ) >"$output_file" 2>&1 || status=$?
+  if grep -F 'FIDO_CHECKOUT_FIXTURE_READ' "$output_file" >/dev/null; then
+    printf 'checker selected checkout fixture: %s\n' "$fixture" >&2
+    cat "$output_file" >&2
+    return 1
   fi
-  cache_file=$("$python_executable" -I -S -B - "$checkout" "$variant" <<'PYTHON'
-import importlib.util
-import pathlib
-import py_compile
-import sys
-
-module = pathlib.Path(sys.argv[1]) / "adapters/fido_custody.py"
-optimize = int(sys.argv[2] == "optimized")
-cache = pathlib.Path(importlib.util.cache_from_source(str(module), optimization=optimize or ""))
-if sys.argv[2] == "mixed-case":
-    cache = cache.with_suffix(".PyC")
-print(py_compile.compile(str(module), cfile=str(cache), optimize=optimize, doraise=True))
-PYTHON
-)
-  git -C "$checkout" check-ignore -q -- "${ignored_path:-$cache_file}"
-  [[ -z $(git -C "$checkout" status --porcelain=v1 --untracked-files=all) ]]
-  assert_checkout_fixture_is_unused "$checkout" "$cache_file" "$result_file"
+  if ((status != 0)); then
+    cat "$output_file" >&2
+    return "$status"
+  fi
+  assert_both_modes_passed "$checkout-result.json"
 }
 
 test_unrelated_bytecode_is_accepted() {
@@ -371,13 +333,13 @@ test_checker_failure_propagation() {
   local result_file="$scratch_directory/checker-failure.json"
   local temporary_root=$1 expected_error=$2
 
+  printf '{"outcome":"passed","stale":true}\n' >"$result_file"
   if TMPDIR="$temporary_root" \
     bash "$runner" "$source_root" "$result_file" "$(uname -m)" "$python_executable" \
     >"$output_file" 2>&1; then
     printf 'expected direct checker failures to fail the qualification run\n' >&2
     return 1
   fi
-  [[ $(grep -Fxc "RuntimeError: $expected_error" "$output_file") == 2 ]]
   "$python_executable" -I -S -B - "$result_file" <<'PY'
 import json
 import pathlib
@@ -387,7 +349,18 @@ result = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
 assert result["outcome"] == "failed"
 assert result["checks"] == {"normal_exit": 1, "optimized_exit": 1}
 PY
+  [[ $(grep -Fxc "RuntimeError: $expected_error" "$output_file") == 2 ]]
 }
+
+test_partial_export_failure() (
+  local storage="$scratch_directory/limited-storage"
+  mkdir "$storage"
+  # The frozen checker exceeds the per-file limit. The result JSON fits.
+  trap '' XFSZ
+  ulimit -f 32
+  test_checker_failure_propagation "$storage" "could not write verified checker export"
+  rmdir "$storage"
+)
 
 test_imported_dependency_digest_rejection() {
   local controlled_source="$scratch_directory/controlled-source"
@@ -489,10 +462,26 @@ test_successful_candidate_run_records_observations() {
   local disposable_root="$scratch_directory/tmp"
   local workflow_file="$root_directory/.github/workflows/fido-custody-qualification.yml"
 
+  local checkout="$scratch_directory/cached-source"
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  printf '/adapters/__pycache__/\n' >>"$checkout/.git/info/exclude"
+  "$python_executable" -I -S -B -m py_compile "$checkout/adapters/fido_custody.py"
+  local caches=("$checkout"/adapters/__pycache__/*.pyc)
+  [[ -f ${caches[0]} ]]
+  git -C "$checkout" check-ignore -q -- "${caches[@]}"
+
   mkdir "$disposable_root"
-  TMPDIR="$disposable_root" \
-    bash "$runner" "$source_root" "$result_file" "$(uname -m)" "$python_executable"
-  "$python_executable" -I -S -B - "$result_file" "$workflow_file" "$source_root" "$python_executable" "$source_revision" <<'PY'
+  # Take the inventory at the architecture probe, before either checker starts.
+  cat >"$disposable_root/uname" <<'SH'
+#!/bin/sh
+set -eu
+(cd "$TMPDIR"/.fido-qualification-source.* && find . ! -type d -print0) >"$TMPDIR/export-files"
+command -p uname "$@"
+SH
+  chmod +x "$disposable_root/uname"
+  PATH="$disposable_root:$PATH" TMPDIR="$disposable_root" \
+    bash "$runner" "$checkout" "$result_file" "$(uname -m)" "$python_executable"
+  "$python_executable" -I -S -B - "$result_file" "$workflow_file" "$checkout" "$python_executable" "$source_revision" "$disposable_root/export-files" <<'PY'
 import hashlib
 import json
 import pathlib
@@ -513,6 +502,9 @@ expected_inputs = {
     "sacrysty_runtime/process_groups.py",
     "sacrysty_runtime/strict_json.py",
 }
+entries = pathlib.Path(sys.argv[6]).read_bytes().decode().split("\0")
+exported = {entry.removeprefix("./") for entry in entries if entry}
+assert exported == expected_inputs, exported ^ expected_inputs
 assert set(result["source"]["sha256"]) == expected_inputs
 for relative_path in expected_inputs:
     expected_digest = hashlib.sha256((source_root / relative_path).read_bytes()).hexdigest()
@@ -552,7 +544,7 @@ main() {
   fi
 
   local prerequisite script_path script_directory
-  for prerequisite in bash chmod cmp cp git grep ln mkdir mktemp realpath rm uname; do
+  for prerequisite in bash chmod cmp cp find git grep ln mkdir mktemp realpath rm rmdir uname; do
     if ! command -v "$prerequisite" >/dev/null; then
       printf 'required command is unavailable: %s\n' "$prerequisite" >&2
       return 2
@@ -577,16 +569,13 @@ main() {
   scratch_directory=$(realpath -- "$scratch_directory")
   trap 'rm -rf -- "$scratch_directory"' EXIT
 
-  local script state variant
+  local script state
   for script in run-synthetic-ci.sh test-run-synthetic-ci.sh; do
     for state in unstaged staged replacement original; do
       test_implementation_blob_check "$script" "$state"
     done
   done
   test_forwarding_python_wrapper_is_rejected_without_execution
-  for variant in normal optimized mixed-case linked; do
-    test_checkout_bytecode_is_excluded "$variant"
-  done
   test_checkout_shadow_is_excluded adapters/fido_custody/__init__.py
   test_checkout_shadow_is_excluded fractions.py
   # The launcher binds this namespace itself. The cancellation callers import it afresh.
@@ -600,6 +589,7 @@ main() {
   test_source_identity_rejection
   test_checker_failure_propagation "$scratch_directory/missing" "TMPDIR is unavailable"
   test_checker_failure_propagation "$source_root" "TMPDIR must be outside the source checkout"
+  test_partial_export_failure
   test_imported_dependency_digest_rejection
   test_successful_candidate_run_records_observations
   printf 'fido custody qualification runner tests passed\n'

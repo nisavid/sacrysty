@@ -10,7 +10,7 @@ import runpy
 import sys
 import types
 
-if not sys.argv[1]:
+if not sys.argv[1] or sys.argv[2]:
     raise RuntimeError(sys.argv[2])
 root = pathlib.Path(sys.argv[1])
 os.environ["TMPDIR"] = str(root.parent)
@@ -139,6 +139,7 @@ expected = {
     "sacrysty_runtime/process_groups.py": "024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662",
     "sacrysty_runtime/strict_json.py": "6ac33fd9ea97c03b5a0dcb24a62cab599dc6fbf58703f343f96c48e3d526d79e",
 }
+write_failed = False
 verified = {}
 for path, digest in expected.items():
     observed = hashlib.sha256((root / path).read_bytes()).hexdigest()
@@ -153,10 +154,17 @@ for path, digest in expected.items():
         sys.exit(f"source blob digest mismatch for {path}: expected {digest}, observed {blob_digest}")
     if export is not None:
         destination = export / path
-        destination.parent.mkdir(exist_ok=True)
-        destination.write_bytes(blob)
+        try:
+            destination.parent.mkdir(exist_ok=True)
+            destination.write_bytes(blob)
+        except OSError as error:
+            print(error, file=sys.stderr)
+            write_failed = True
+            export = None
     verified[path] = blob_digest
 print(json.dumps(verified))
+if write_failed:
+    sys.exit(3)  # All digests verified, but the export is incomplete.
 PYTHON
 }
 
@@ -292,7 +300,13 @@ main() (
   else
     export_error=$allocation
   fi
-  verified_source_digests=$(export_verified_source_inputs)
+  local export_status=0
+  verified_source_digests=$(export_verified_source_inputs) || export_status=$?
+  case $export_status in
+    0) ;;
+    3) export_error='could not write verified checker export' ;;
+    *) return "$export_status" ;;
+  esac
 
   source_status_before=$(git --no-replace-objects -C "$source_root" status --porcelain=v1 --untracked-files=all)
   if [[ -n $source_status_before ]]; then
