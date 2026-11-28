@@ -93,8 +93,48 @@ except IsADirectoryError:
 PY
 }
 
+# Source checks return a value on stdout or a reason on stderr. Add the recovery
+# instruction here so a new failure in any check gets the same guidance.
+check_source() {
+  local reason status
+  # Forward the value to the caller on fd 3 and capture only the diagnostic.
+  if reason=$("$@" 2>&1 >&3); then
+    if [[ -n $reason ]]; then
+      printf '%s\n' "$reason" >&2
+    fi
+  else
+    status=$?
+    printf '%s. %s\n' "${reason:-source checkout verification failed}" "$checkout_guidance" >&2
+    return "$status"
+  fi
+} 3>&1
+
+resolve_source_directory() {
+  if [[ ! -d $1 ]]; then
+    printf 'source root must name an existing directory\n' >&2
+    return 2
+  fi
+  if ! (CDPATH='' cd -- "$1" && pwd -P) 2>/dev/null; then
+    printf 'cannot resolve source directory\n' >&2
+    return 2
+  fi
+}
+
+read_source_revision() {
+  local revision
+  if ! revision=$(git --no-replace-objects -C "$source_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null); then
+    printf 'cannot resolve source checkout HEAD\n' >&2
+    return 1
+  fi
+  if [[ $revision != "$expected_source_revision" ]]; then
+    printf 'source revision mismatch: expected %s, observed %s\n' "$expected_source_revision" "$revision" >&2
+    return 1
+  fi
+  printf '%s\n' "$revision"
+}
+
 verify_source_digests() {
-  "$python_executable" -I -S -B - "$source_root" "$checkout_guidance" <<'PY'
+  "$python_executable" -I -S -B - "$source_root" <<'PY'
 import hashlib
 import json
 import pathlib
@@ -114,21 +154,25 @@ for path, digest in expected.items():
     try:
         data = (root / path).read_bytes()
     except OSError:
-        sys.exit(f"cannot read source checkout entry: {path}. {sys.argv[2]}")
+        sys.exit(f"cannot read source checkout entry: {path}")
     observed = hashlib.sha256(data).hexdigest()
     if observed != digest:
-        sys.exit(f"source digest mismatch for {path}: expected {digest}, observed {observed}. {sys.argv[2]}")
+        sys.exit(f"source digest mismatch for {path}: expected {digest}, observed {observed}")
 print(json.dumps(expected))
 PY
 }
 
 verify_source_checkout() {
   # A staged change still makes the checkout dirty even if the files match.
-  if ! git --no-replace-objects -C "$source_root" diff-index --quiet --cached "$expected_source_revision" --; then
-    printf 'source checkout index differs from the pinned commit. %s\n' "$checkout_guidance" >&2
+  git --no-replace-objects -C "$source_root" diff-index --quiet --cached "$expected_source_revision" -- 2>/dev/null || {
+    if [[ $? == 1 ]]; then
+      printf 'source checkout index differs from the pinned commit\n' >&2
+    else
+      printf 'cannot compare source checkout index with the pinned commit\n' >&2
+    fi
     return 1
-  fi
-  "$python_executable" -I -S -B - "$source_root" "$expected_source_revision" "$checkout_guidance" <<'PY'
+  }
+  "$python_executable" -I -S -B - "$source_root" "$expected_source_revision" <<'PY'
 import hashlib
 import os
 import pathlib
@@ -137,12 +181,15 @@ import subprocess
 import sys
 
 root = pathlib.Path(sys.argv[1])
-guidance = sys.argv[3]
 # Compare the filesystem directly to the pinned tree, independently of the index
 # and ignore rules. The pin contains only directories and regular files.
-tree = subprocess.check_output(
-    ["git", "--no-replace-objects", "-C", root, "ls-tree", "--full-tree", "-rtz", sys.argv[2]]
-)
+try:
+    tree = subprocess.check_output(
+        ["git", "--no-replace-objects", "-C", root, "ls-tree", "--full-tree", "-rtz", sys.argv[2]],
+        stderr=subprocess.DEVNULL,
+    )
+except (OSError, subprocess.CalledProcessError):
+    sys.exit("cannot read pinned source tree")
 expected = {}
 for record in tree.split(b"\0")[:-1]:
     header, name = record.split(b"\t", 1)
@@ -159,7 +206,7 @@ while directories:
             if name == ".git":
                 continue
             if name not in expected:
-                sys.exit(f"unexpected source checkout entry: {name}. {guidance}")
+                sys.exit(f"unexpected source checkout entry: {name}")
             mode, oid = expected.pop(name)
             status = path.lstat()
             if stat.S_ISDIR(status.st_mode) and mode == b"040000":
@@ -167,16 +214,16 @@ while directories:
                 continue
             file_mode = b"100755" if status.st_mode & stat.S_IXUSR else b"100644"
             if not stat.S_ISREG(status.st_mode) or mode != file_mode:
-                sys.exit(f"source checkout mode mismatch: {name}. {guidance}")
+                sys.exit(f"source checkout mode mismatch: {name}")
             data = path.read_bytes()
             blob = b"blob %d\0" % len(data) + data
             if hashlib.sha1(blob).hexdigest().encode() != oid:
-                sys.exit(f"source digest mismatch for {name}: differs from pinned Git blob. {guidance}")
+                sys.exit(f"source digest mismatch for {name}: differs from pinned Git blob")
     except OSError as error:
         name = pathlib.Path(error.filename or path).relative_to(root)
-        sys.exit(f"cannot read source checkout entry: {name}. {guidance}")
+        sys.exit(f"cannot read source checkout entry: {name}")
 if expected:
-    sys.exit(f"missing source checkout entry: {min(expected)}. {guidance}")
+    sys.exit(f"missing source checkout entry: {min(expected)}")
 PY
 }
 
@@ -264,11 +311,7 @@ main() {
   script_directory=${script_path%/*}
   implementation_root=$(realpath -- "$script_directory/../..")
 
-  if [[ ! -d $source_root ]]; then
-    printf 'source root must name an existing directory\n' >&2
-    return 2
-  fi
-  resolved_source_root=$(cd "$source_root" && pwd -P)
+  resolved_source_root=$(check_source resolve_source_directory "$source_root")
 
   if [[ $result_file == */* ]]; then
     result_parent=${result_file%/*}
@@ -298,16 +341,10 @@ main() {
   invalidate_result_entry "$resolved_result_file"
 
   source_root=$resolved_source_root
-  observed_source_revision=$(git --no-replace-objects -C "$source_root" rev-parse --verify "HEAD^{commit}")
-  if [[ $observed_source_revision != "$expected_source_revision" ]]; then
-    printf 'source revision mismatch: expected %s, observed %s. %s\n' \
-      "$expected_source_revision" "$observed_source_revision" "$checkout_guidance" >&2
-    exit 1
-  fi
-
-  verify_source_checkout
+  observed_source_revision=$(check_source read_source_revision)
+  check_source verify_source_checkout
   local verified_source_digests
-  verified_source_digests=$(verify_source_digests)
+  verified_source_digests=$(check_source verify_source_digests)
 
   observed_arch=$(uname -m)
   if [[ $observed_arch != "$expected_arch" ]]; then
@@ -366,7 +403,7 @@ main() {
   optimized_exit=$?
   set -e
 
-  if verify_source_checkout; then
+  if check_source verify_source_checkout; then
     clean_after=true
   else
     clean_after=false

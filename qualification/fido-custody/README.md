@@ -41,22 +41,26 @@ that revision and verifies the following files before execution:
 - `sacrysty_runtime/process_groups.py`
 - `sacrysty_runtime/strict_json.py`
 
-Direct users need a fresh checkout of the frozen revision. The runner compares
-the files and directories on disk with the pinned Git tree before either mode
-runs. A wrong revision, an index mismatch, a missing, unreadable, or changed
-tracked entry, a digest mismatch, or an extra entry (including an ignored bytecode
-cache) stops the run. The refusal identifies the problem and directs the
-caller to use a fresh checkout of the pinned revision. Git ignore rules,
-index flags, and replacement refs cannot hide changes. After both modes
-finish, the runner checks the index and files on disk against the pinned
-tree again.
+Pass a fresh checkout of the frozen revision to the runner and harness. Both
+report a missing or inaccessible source directory or an unresolved source
+`HEAD` and direct the caller to use a fresh checkout of the pinned revision.
+
+Before either checker mode starts, the runner compares the source revision,
+index, and files on disk with the pin. Each source refusal gives the reason
+and the fresh-checkout instruction. A failed Git comparison or tree read
+has its own diagnostic. The runner checks each tracked entry's type,
+mode, and bytes and rejects extra entries, including empty directories and
+ignored bytecode caches. Git ignore rules, index flags, and replacement refs
+cannot hide these changes. After both modes finish, the runner checks the
+index and files on disk again. A change at that point produces a failed
+result with `clean_after` set to `false`, even when both checker exits are zero.
 
 The result records the seven SHA-256 entries that passed preflight. The
 harness independently hashes those files and reads the expected revision
-from the source checkout. It also exercises the SHA-256 refusal with clean
-source and a disposable runner commit that expects one incorrect digest.
-The unreadable-file case requires running the harness as a user who cannot
-read a mode-000 file.
+from the source checkout. It exercises the digest comparison for each input
+by changing its expected SHA-256 in a disposable runner checkout. Permission
+fixtures require a user who cannot read a mode-000 file or enter a mode-000
+directory.
 
 The frozen `adapters` and `conformance` directories have no
 `__init__.py`. For `ubuntu-24.04`, the workflow selects `/usr/bin/python3`;
@@ -127,10 +131,10 @@ therefore cannot leave an older passing result at a supported reused
 destination. A completed attempt still replaces its result atomically through
 a same-directory temporary file.
 
-Wrong argument counts, unavailable commands, a missing source directory, an
-invalid Python executable selection, an invalid result name, an uncreatable
-result parent, and an existing directory at
-the result path can fail before an old path is invalidated because the runner
+Wrong argument counts, unavailable commands, a missing or inaccessible source
+directory, an invalid Python executable selection, an invalid result name,
+an uncreatable result parent, and an existing directory at the result path
+can fail before an old path is invalidated because the runner
 cannot establish or perform the safe file operation. The hosted workflow does
 not reuse such a path: it binds `RESULT_FILE` to the current job's
 `runner.temp` directory. Direct callers that reuse a destination must satisfy

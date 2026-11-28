@@ -248,7 +248,7 @@ test_implementation_blob_check() {
 }
 
 assert_source_refusal() {
-  local selected_runner=$1 checkout=$2 reason=$3
+  local selected_runner=$1 checkout=$2 reason=$3 result_state=${4:-cleared}
   local result="$scratch_directory/refusal.json" output="$scratch_directory/refusal.log"
   printf '{"outcome":"passed","stale":true}\n' >"$result"
   if TMPDIR="$scratch_directory" bash "$selected_runner" "$checkout" "$result" "$(uname -m)" "$python_executable" \
@@ -257,7 +257,76 @@ assert_source_refusal() {
     return 1
   fi
   printf '%s. Use a fresh checkout of the pinned revision.\n' "$reason" | cmp - "$output"
-  [[ ! -e $result && ! -L $result ]]
+  if [[ $result_state == preserved ]]; then
+    printf '{"outcome":"passed","stale":true}\n' | cmp - "$result"
+  else
+    [[ ! -e $result && ! -L $result ]]
+  fi
+}
+
+assert_harness_source_refusal() {
+  local checkout=$1 reason=$2
+  local output="$scratch_directory/harness-refusal.log"
+  if TEST_TMPDIR="$scratch_directory" bash "$root_directory/qualification/fido-custody/test-run-synthetic-ci.sh" \
+    "$checkout" "$python_executable" >"$output" 2>&1; then
+    printf 'harness accepted source despite %s\n' "$reason" >&2
+    return 1
+  fi
+  printf '%s. Use a fresh checkout of the pinned revision.\n' "$reason" | cmp - "$output"
+}
+
+test_source_lookup_failures() {
+  local kind=$1 checkout="$scratch_directory/lookup-$1" reason state=preserved
+  case $kind in
+    missing) reason='source root must name an existing directory' ;;
+    file)
+      : >"$checkout"
+      reason='source root must name an existing directory'
+      ;;
+    inaccessible)
+      mkdir "$checkout"
+      chmod 000 "$checkout"
+      reason='cannot resolve source directory'
+      ;;
+    nonrepo)
+      mkdir "$checkout"
+      reason='cannot resolve source checkout HEAD'
+      state=cleared
+      ;;
+  esac
+  # Prevent Git from discovering a parent repository when TEST_TMPDIR is inside one.
+  GIT_CEILING_DIRECTORIES="$scratch_directory" assert_source_refusal "$runner" "$checkout" "$reason" "$state"
+  GIT_CEILING_DIRECTORIES="$scratch_directory" assert_harness_source_refusal "$checkout" "$reason"
+}
+
+test_git_comparison_failure() {
+  local kind=$1 checkout="$scratch_directory/git-$1" reason REAL_GIT
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  case $kind in
+    index)
+      # Git cannot compare a corrupt index. A valid index with staged edits returns 1.
+      printf 'invalid index' >"$checkout/.git/index"
+      reason='cannot compare source checkout index with the pinned commit'
+      ;;
+    tree)
+      # Let the real Git perform the index check, then fail only tree enumeration.
+      local shim="$scratch_directory/failing-ls-tree"
+      mkdir "$shim"
+      cat >"$shim/git" <<'SH'
+#!/bin/sh
+for arg do
+  if [ "$arg" = ls-tree ]; then exit 128; fi
+done
+exec "$REAL_GIT" "$@"
+SH
+      chmod +x "$shim/git"
+      REAL_GIT=$(command -v git)
+      export REAL_GIT
+      local PATH="$shim:$PATH"
+      reason='cannot read pinned source tree'
+      ;;
+  esac
+  assert_source_refusal "$runner" "$checkout" "$reason"
 }
 
 test_source_checkout_change_is_rejected() {
@@ -291,14 +360,37 @@ test_source_checkout_change_is_rejected() {
       git -C "$checkout" check-ignore -q -- "$entry/"
       reason="unexpected source checkout entry: $entry"
       ;;
+    empty-ignored-directory)
+      entry=adapters/empty-ignored
+      mkdir "$checkout/$entry"
+      mkdir -p "$checkout/.git/info"
+      printf '/%s/\n' "$entry" >>"$checkout/.git/info/exclude"
+      git -C "$checkout" check-ignore -q -- "$entry/"
+      reason="unexpected source checkout entry: $entry"
+      ;;
+    assume-unchanged | skip-worktree)
+      git -C "$checkout" update-index "--$kind" -- README.md
+      printf '\n' >>"$checkout/README.md"
+      git -C "$checkout" diff-files --quiet -- README.md
+      reason='source digest mismatch for README.md: differs from pinned Git blob'
+      ;;
     staged)
       printf '\n' >>"$checkout/README.md"
       git -C "$checkout" add -- README.md
+      git -C "$checkout" restore --source=HEAD --worktree -- README.md
+      cmp -s "$source_root/README.md" "$checkout/README.md"
       reason='source checkout index differs from the pinned commit'
       ;;
     mode)
       chmod +x "$checkout/README.md"
       reason='source checkout mode mismatch: README.md'
+      ;;
+    symlink)
+      entry=conformance/check-fido-custody.py
+      cp -p "$checkout/$entry" "$scratch_directory/symlink-target"
+      rm -- "$checkout/$entry"
+      ln -s "$scratch_directory/symlink-target" "$checkout/$entry"
+      reason="source checkout mode mismatch: $entry"
       ;;
     unreadable)
       chmod 000 "$checkout/README.md"
@@ -307,6 +399,25 @@ test_source_checkout_change_is_rejected() {
         return 1
       fi
       reason='cannot read source checkout entry: README.md'
+      ;;
+    digest-read-error)
+      entry=adapters/fido-custody-v1.md
+      local injection="$scratch_directory/digest-read-fault.sh"
+      # Make the digest input unreadable only after the pinned-tree check.
+      cat >"$injection" <<'SH'
+unset BASH_ENV
+set -T
+trap '
+  if [[ ${FUNCNAME[0]:-} == verify_source_checkout ]]; then
+    trap - RETURN
+    chmod 000 "$SACRYSTY_TEST_DIGEST_INPUT"
+  fi
+' RETURN
+SH
+      BASH_ENV="$injection" SACRYSTY_TEST_DIGEST_INPUT="$checkout/$entry" \
+        assert_source_refusal "$runner" "$checkout" "cannot read source checkout entry: $entry"
+      [[ ! -r $checkout/$entry ]]
+      return
       ;;
     missing)
       rm -- "$checkout/README.md"
@@ -342,9 +453,9 @@ PY
 }
 
 test_expected_sha256_mismatch_is_rejected() {
-  local checkout="$scratch_directory/wrong-expected-digest"
+  local input=$1
+  local checkout="$scratch_directory/wrong-expected-digest-${input//\//_}"
   local runner_path=qualification/fido-custody/run-synthetic-ci.sh
-  local input=adapters/fido-custody-v1.md
   local expected observed fixture_revision
 
   git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$root_directory" "$checkout"
@@ -387,14 +498,7 @@ test_tracked_source_edits_are_rejected() {
     bash "$runner" "$controlled_source" "$control_result" "$(uname -m)" "$python_executable"
 
   local dependency
-  for dependency in \
-    adapters/fido_custody.py \
-    adapters/fido-custody-v1.md \
-    conformance/check-fido-custody.py \
-    conformance/test_support.py \
-    sacrysty_runtime/__init__.py \
-    sacrysty_runtime/process_groups.py \
-    sacrysty_runtime/strict_json.py; do
+  for dependency in "$@"; do
     printf '\n' >>"$controlled_source/$dependency"
     assert_source_refusal "$runner" "$controlled_source" \
       "source digest mismatch for $dependency: differs from pinned Git blob"
@@ -451,6 +555,62 @@ for result_path in map(pathlib.Path, sys.argv[1:]):
     result = json.loads(result_path.read_text(encoding="utf-8"))
     assert result["outcome"] == "passed"
     assert result["source"]["clean_after"] is True
+PY
+}
+
+test_source_change_after_preflight_fails_run() {
+  local kind=$1
+  local checkout="$scratch_directory/$kind-after-preflight-source"
+  local commands="$scratch_directory/$kind-after-preflight-bin"
+  local result_file="$scratch_directory/$kind-after-preflight.json"
+  local native_uname expected_arch runner_exit=0
+
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  mkdir "$commands"
+  if [[ $kind == ignored ]]; then
+    mkdir -p "$checkout/.git/info"
+    printf '/after-preflight.txt\n' >>"$checkout/.git/info/exclude"
+    git -C "$checkout" check-ignore -q -- after-preflight.txt
+  fi
+  native_uname=$(type -P uname)
+  expected_arch=$("$native_uname" -m)
+
+  # The runner reads the architecture after verifying the source checkout.
+  cat >"$commands/uname" <<'SH'
+#!/bin/sh
+set -eu
+if [ "$#" -eq 1 ] && [ "$1" = -m ]; then
+  case $SACRYSTY_POSTRUN_CHANGE in
+    ignored)
+      : >"$SACRYSTY_POSTRUN_SOURCE/after-preflight.txt"
+      ;;
+    index)
+      blob=$(printf 'Disposable staged edit.\n' |
+        git -C "$SACRYSTY_POSTRUN_SOURCE" hash-object -w --stdin)
+      git -C "$SACRYSTY_POSTRUN_SOURCE" update-index --cacheinfo "100644,$blob,README.md"
+      ;;
+  esac
+fi
+exec "$SACRYSTY_POSTRUN_UNAME" "$@"
+SH
+  chmod +x "$commands/uname"
+
+  PATH="$commands:$PATH" TMPDIR="$scratch_directory" \
+    SACRYSTY_POSTRUN_SOURCE="$checkout" SACRYSTY_POSTRUN_UNAME="$native_uname" \
+    SACRYSTY_POSTRUN_CHANGE="$kind" \
+    bash "$runner" "$checkout" "$result_file" "$expected_arch" "$python_executable" || runner_exit=$?
+
+  "$python_executable" -I -S -B - "$result_file" "$runner_exit" <<'PY'
+import json
+import pathlib
+import sys
+
+result = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert result["checks"] == {"normal_exit": 0, "optimized_exit": 0}, result["checks"]
+assert result["source"]["clean_before"] is True, result["source"]
+assert result["source"]["clean_after"] is False, result["source"]
+assert result["outcome"] == "failed", result["outcome"]
+assert int(sys.argv[2]) != 0, "runner accepted a source checkout changed after preflight"
 PY
 }
 
@@ -539,9 +699,19 @@ main() {
     return 1
   fi
   runner="$root_directory/qualification/fido-custody/run-synthetic-ci.sh"
-  source_root=$(realpath -- "$1")
+  local source_error=
+  if [[ ! -d $1 ]]; then
+    source_error='source root must name an existing directory'
+  elif ! source_root=$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -P 2>/dev/null); then
+    source_error='cannot resolve source directory'
+  elif ! source_revision=$(git --no-replace-objects -C "$source_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null); then
+    source_error='cannot resolve source checkout HEAD'
+  fi
+  if [[ -n $source_error ]]; then
+    printf '%s. Use a fresh checkout of the pinned revision.\n' "$source_error" >&2
+    return 1
+  fi
   python_executable=$2
-  source_revision=$(git -C "$source_root" rev-parse --verify "HEAD^{commit}")
   implementation_revision=$(git -C "$root_directory" rev-parse --verify "HEAD^{commit}")
   scratch_directory=$(mktemp -d "$TEST_TMPDIR/fido-qualification-tdd.XXXXXX")
   scratch_directory=$(realpath -- "$scratch_directory")
@@ -555,7 +725,15 @@ main() {
   done
   test_forwarding_python_wrapper_is_rejected_without_execution
   local kind
-  for kind in untracked bytecode shadow staged mode unreadable missing; do
+  for kind in missing file inaccessible nonrepo; do
+    test_source_lookup_failures "$kind"
+  done
+  for kind in index tree; do
+    test_git_comparison_failure "$kind"
+  done
+  for kind in \
+    untracked bytecode shadow empty-ignored-directory assume-unchanged skip-worktree \
+    staged mode symlink unreadable digest-read-error missing; do
     test_source_checkout_change_is_rejected "$kind"
   done
   test_ambient_python_packages_are_excluded
@@ -565,8 +743,22 @@ main() {
   test_source_identity_rejection
   test_checker_failure_propagation "$scratch_directory/missing" "TMPDIR is unavailable"
   test_checker_failure_propagation "$source_root" "TMPDIR must be outside the source checkout"
-  test_tracked_source_edits_are_rejected
-  test_expected_sha256_mismatch_is_rejected
+  local -a source_inputs=(
+    adapters/fido-custody-v1.md
+    adapters/fido_custody.py
+    conformance/check-fido-custody.py
+    conformance/test_support.py
+    sacrysty_runtime/__init__.py
+    sacrysty_runtime/process_groups.py
+    sacrysty_runtime/strict_json.py
+  )
+  test_tracked_source_edits_are_rejected "${source_inputs[@]}"
+  local input
+  for input in "${source_inputs[@]}"; do
+    test_expected_sha256_mismatch_is_rejected "$input"
+  done
+  test_source_change_after_preflight_fails_run ignored
+  test_source_change_after_preflight_fails_run index
   test_successful_candidate_run_records_observations
   printf 'fido custody qualification runner tests passed\n'
 }
