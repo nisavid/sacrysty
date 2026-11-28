@@ -92,7 +92,7 @@ except IsADirectoryError:
 PY
 }
 
-verify_source_digests() {
+verify_source_inputs() {
   "$python_executable" -I -S -B - "$source_root" <<'PYTHON'
 import hashlib
 import json
@@ -113,6 +113,14 @@ for path, digest in expected.items():
     observed = hashlib.sha256((root / path).read_bytes()).hexdigest()
     if observed != digest:
         sys.exit(f"source digest mismatch for {path}: expected {digest}, observed {observed}")
+
+for directory in (root, root / "adapters", root / "conformance", root / "sacrysty_runtime"):
+    for location in (directory, directory / "__pycache__"):
+        if not location.is_dir():
+            continue
+        for path in location.iterdir():
+            if path.name.lower().endswith(".pyc") and path.is_file():
+                sys.exit(f"source checkout contains Python bytecode: {path.relative_to(root)}")
 print(json.dumps(expected))
 PYTHON
 }
@@ -174,7 +182,7 @@ main() {
   fi
 
   local prerequisite
-  for prerequisite in cmp find git mkdir od realpath tr uname; do
+  for prerequisite in cmp git mkdir od realpath tr uname; do
     if ! command -v "$prerequisite" >/dev/null; then
       printf 'required command is unavailable: %s\n' "$prerequisite" >&2
       return 2
@@ -242,13 +250,8 @@ main() {
     exit 1
   fi
 
-  local verified_source_digests bytecode_files
-  verified_source_digests=$(verify_source_digests)
-  bytecode_files=$(cd "$source_root" && find -L . -path './.git' -prune -o -iname '*.pyc' -type f -print)
-  if [[ -n $bytecode_files ]]; then
-    printf 'source checkout contains Python bytecode: %s\n' "$bytecode_files" >&2
-    return 1
-  fi
+  local verified_source_digests
+  verified_source_digests=$(verify_source_inputs)
 
   source_status_before=$(git -C "$source_root" status --porcelain=v1 --untracked-files=all)
   if [[ -n $source_status_before ]]; then
@@ -281,7 +284,7 @@ main() {
 
   implementation_revision=$(git -C "$implementation_root" rev-parse --verify "HEAD^{commit}")
   local runner_path=qualification/fido-custody/run-synthetic-ci.sh
-  if ! git -C "$implementation_root" cat-file blob "$implementation_revision:$runner_path" |
+  if ! git --no-replace-objects -C "$implementation_root" cat-file blob "$implementation_revision:$runner_path" |
     cmp -s - "$script_path"; then
     printf 'implementation blob mismatch: %s\n' "$runner_path" >&2
     return 1

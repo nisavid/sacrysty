@@ -76,14 +76,17 @@ The workflow checks out its own implementation revision separately from the
 frozen source. Before running its tests, the harness compares its script bytes
 with the harness blob at the workflow revision (the implementation checkout's
 `HEAD` for local runs). The runner likewise compares its own script bytes with
-the blob at the implementation commit it records. A staged or unstaged edit
-to the executing script fails this check.
+the blob at the implementation commit it records. Both comparisons read the
+original Git objects even when the checkout has replacement refs. A staged or
+unstaged edit to the executing script fails this check.
 
-The runner also checks the frozen source tree for `.pyc` files, including
-Git-ignored files, before launching either checker mode. It matches the suffix
-case-insensitively so the check also covers case-insensitive filesystems. For
-a reused checkout, remove those caches or supply a fresh checkout. Disabling bytecode writes
-alone still allows CPython to read an existing cache.
+Before launching either checker mode, the runner rejects `.pyc` files directly
+in the frozen source root, `adapters/`, `conformance/`, and `sacrysty_runtime/`,
+or in their immediate `__pycache__` directories. CPython can read existing
+bytecode in those import locations even with bytecode writes disabled. The
+check follows linked cache directories, includes Git-ignored files, and matches
+the suffix case-insensitively. Unrelated build and tool caches under `target/`
+or behind `.env.tools` may stay in a reused checkout.
 
 The workflow runs the behavioral harness, then the checker directly under
 normal and optimized Python, using external disposable storage with bytecode

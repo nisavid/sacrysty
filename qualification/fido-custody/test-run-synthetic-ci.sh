@@ -91,7 +91,11 @@ PY
     fi
   done
 
-  "$python_executable" -I -S -B - "$result_file" <<'PY'
+  assert_both_modes_passed "$result_file"
+}
+
+assert_both_modes_passed() {
+  "$python_executable" -I -S -B - "$1" <<'PY'
 import json
 import pathlib
 import sys
@@ -222,45 +226,71 @@ test_source_identity_rejection() {
     "$output_file" >/dev/null
 }
 
-test_edited_implementation_is_rejected() {
+test_implementation_blob_check() {
   local name=$1 state=$2
   local checkout="$scratch_directory/$name-$state"
   local relative_path="qualification/fido-custody/$name"
   local result_file="$checkout-result.json"
   local output_file="$checkout.log"
+  local expected_message="implementation blob mismatch: $relative_path"
+  local original replacement
   local -a arguments
 
   git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$root_directory" "$checkout"
-  printf '\n# Disposable edit.\n' >>"$checkout/$relative_path"
-  if [[ $state == staged ]]; then
-    git -C "$checkout" add -- "$relative_path"
-  fi
-  if [[ $name == run-synthetic-ci.sh ]]; then
-    arguments=("$source_root" "$result_file" "$(uname -m)" "$python_executable")
+  if [[ $state == replacement || $state == original ]]; then
+    original=$(git -C "$checkout" rev-parse "HEAD:$relative_path")
+    { cat "$checkout/$relative_path"; printf '\n'; } >"$checkout.variant"
+    replacement=$(git -C "$checkout" hash-object -w -- "$checkout.variant")
+    git -C "$checkout" replace "$original" "$replacement"
+    if [[ $state == replacement ]]; then
+      cp "$checkout.variant" "$checkout/$relative_path"
+    fi
   else
-    arguments=("$source_root" "$python_executable")
+    printf '\n# Disposable edit.\n' >>"$checkout/$relative_path"
+    if [[ $state == staged ]]; then
+      git -C "$checkout" add -- "$relative_path"
+    fi
   fi
 
-  # An unchecked harness must stop before recursively creating its own fixtures.
+  # Stop just after the identity check, even when the original bytes pass.
+  if [[ $name == run-synthetic-ci.sh ]]; then
+    arguments=("$source_root" "$result_file" "$(uname -m)" "$python_executable")
+    rm -- "$checkout/.github/workflows/fido-custody-qualification.yml"
+    if [[ $state == original ]]; then
+      expected_message='workflow file is unavailable in the implementation checkout'
+    fi
+  else
+    arguments=("$source_root" "$python_executable")
+    if [[ $state == original ]]; then
+      expected_message="$checkout/missing/fido-qualification-tdd."
+    fi
+  fi
+
   if TEST_TMPDIR="$checkout/missing" TMPDIR="$checkout/missing" \
     bash "$checkout/$relative_path" "${arguments[@]}" >"$output_file" 2>&1; then
-    printf 'expected the %s edit of %s to be rejected\n' "$state" "$name" >&2
+    printf 'expected %s (%s) to stop before running checks\n' "$name" "$state" >&2
     return 1
   fi
-  grep -F "implementation blob mismatch: $relative_path" "$output_file" >/dev/null
+  grep -F "$expected_message" "$output_file" >/dev/null
   [[ ! -e $result_file ]]
 }
 
 test_ignored_bytecode_is_rejected() {
-  local checkout="$scratch_directory/bytecode-source"
-  local result_file="$scratch_directory/bytecode-result.json"
-  local output_file="$scratch_directory/bytecode.log"
-  local cache_file variant
+  local variant=$1
+  local checkout="$scratch_directory/bytecode-$variant"
+  local result_file="$checkout-result.json"
+  local output_file="$checkout.log"
+  local cache_file ignored_path
 
   git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
   printf '\n*.[pP][yY][cC]\n' >>"$checkout/.git/info/exclude"
-  for variant in normal optimized mixed-case; do
-    cache_file=$("$python_executable" -I -S -B - "$checkout" "$variant" <<'PYTHON'
+  if [[ $variant == linked ]]; then
+    ignored_path=adapters/__pycache__
+    mkdir "$scratch_directory/adapter-cache"
+    ln -s "$scratch_directory/adapter-cache" "$checkout/$ignored_path"
+    printf '/%s\n' "$ignored_path" >>"$checkout/.git/info/exclude"
+  fi
+  cache_file=$("$python_executable" -I -S -B - "$checkout" "$variant" <<'PYTHON'
 import importlib.util
 import pathlib
 import py_compile
@@ -274,18 +304,40 @@ if sys.argv[2] == "mixed-case":
 print(py_compile.compile(str(module), cfile=str(cache), optimize=optimize, doraise=True))
 PYTHON
 )
-    git -C "$checkout" check-ignore -q -- "$cache_file"
-    [[ -z $(git -C "$checkout" status --porcelain=v1 --untracked-files=all) ]]
-    if TMPDIR="$scratch_directory" \
-      bash "$runner" "$checkout" "$result_file" "$(uname -m)" "$python_executable" \
-      >"$output_file" 2>&1; then
-      printf 'expected ignored bytecode to be rejected: %s\n' "$cache_file" >&2
-      return 1
-    fi
-    grep -F 'source checkout contains Python bytecode' "$output_file" >/dev/null
-    [[ ! -e $result_file ]]
-    rm -- "$cache_file"
-  done
+  git -C "$checkout" check-ignore -q -- "${ignored_path:-$cache_file}"
+  [[ -z $(git -C "$checkout" status --porcelain=v1 --untracked-files=all) ]]
+  if TMPDIR="$scratch_directory" \
+    bash "$runner" "$checkout" "$result_file" "$(uname -m)" "$python_executable" \
+    >"$output_file" 2>&1; then
+    printf 'expected ignored bytecode to be rejected: %s\n' "$cache_file" >&2
+    return 1
+  fi
+  grep -F 'source checkout contains Python bytecode' "$output_file" >/dev/null
+  [[ ! -e $result_file ]]
+}
+
+test_unrelated_bytecode_is_accepted() {
+  local location=$1
+  local checkout="$scratch_directory/$location-source"
+  local result_file="$scratch_directory/$location.json"
+  local helper_directory
+
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  if [[ $location == target ]]; then
+    helper_directory="$checkout/target/build-helper"
+    mkdir -p "$helper_directory"
+  else
+    helper_directory="$scratch_directory/tool-environment"
+    mkdir "$helper_directory"
+    ln -s "$helper_directory" "$checkout/.env.tools"
+  fi
+  printf 'pass\n' >"$helper_directory/helper.py"
+  "$python_executable" -I -S -B -m py_compile "$helper_directory/helper.py"
+  [[ -z $(git -C "$checkout" status --porcelain=v1 --untracked-files=all) ]]
+
+  TMPDIR="$scratch_directory" \
+    bash "$runner" "$checkout" "$result_file" "$(uname -m)" "$python_executable"
+  assert_both_modes_passed "$result_file"
 }
 
 test_checker_failure_propagation() {
@@ -480,7 +532,7 @@ main() {
   script_directory=${script_path%/*}
   root_directory=$(realpath -- "$script_directory/../..")
   local harness_path=qualification/fido-custody/test-run-synthetic-ci.sh
-  if ! git -C "$root_directory" cat-file blob "${SACRYSTY_WORKFLOW_SHA:-HEAD}:$harness_path" |
+  if ! git --no-replace-objects -C "$root_directory" cat-file blob "${SACRYSTY_WORKFLOW_SHA:-HEAD}:$harness_path" |
     cmp -s - "$script_path"; then
     printf 'implementation blob mismatch: %s\n' "$harness_path" >&2
     return 1
@@ -493,14 +545,18 @@ main() {
   scratch_directory=$(mktemp -d "$TEST_TMPDIR/fido-qualification-tdd.XXXXXX")
   trap 'rm -rf -- "$scratch_directory"' EXIT
 
-  local script state
+  local script state variant
   for script in run-synthetic-ci.sh test-run-synthetic-ci.sh; do
-    for state in unstaged staged; do
-      test_edited_implementation_is_rejected "$script" "$state"
+    for state in unstaged staged replacement original; do
+      test_implementation_blob_check "$script" "$state"
     done
   done
   test_forwarding_python_wrapper_is_rejected_without_execution
-  test_ignored_bytecode_is_rejected
+  for variant in normal optimized mixed-case linked; do
+    test_ignored_bytecode_is_rejected "$variant"
+  done
+  test_unrelated_bytecode_is_accepted target
+  test_unrelated_bytecode_is_accepted linked-environment
   test_ambient_python_packages_are_excluded
   test_failed_preflight_invalidates_reused_results
   test_source_contained_result_request_preserves_source
