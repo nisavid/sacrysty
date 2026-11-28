@@ -104,27 +104,12 @@ PY
 
 test_failed_preflight_invalidates_reused_results() {
   local output_file="$scratch_directory/reused-result-preflight.log"
-  local regular_result="$scratch_directory/reused-regular.json"
   local symlink_result="$scratch_directory/reused-symlink.json"
   local symlink_target="$scratch_directory/reused-symlink-target"
   local symlink_expected="$scratch_directory/reused-symlink-expected"
   local hardlink_result="$scratch_directory/reused-hardlink.json"
   local hardlink_target="$scratch_directory/reused-hardlink-target"
   local hardlink_expected="$scratch_directory/reused-hardlink-expected"
-
-  printf '{"outcome":"passed","stale":true}\n' >"$regular_result"
-  if bash "$runner" "$root_directory" "$regular_result" x86_64 "$python_executable" \
-    >"$output_file" 2>&1; then
-    printf 'expected a mismatched source revision to be rejected\n' >&2
-    return 1
-  fi
-  grep -F \
-    "source revision mismatch: expected $source_revision, observed $implementation_revision" \
-    "$output_file" >/dev/null
-  if [[ -e $regular_result || -L $regular_result ]]; then
-    printf 'failed preflight retained a reused regular result\n' >&2
-    return 1
-  fi
 
   printf 'symlink target must remain unchanged\n' >"$symlink_target"
   printf 'symlink target must remain unchanged\n' >"$symlink_expected"
@@ -209,17 +194,8 @@ test_source_contained_result_request_preserves_source() {
 }
 
 test_source_identity_rejection() {
-  local output_file="$scratch_directory/source-identity-rejection.log"
-  local result_file="$scratch_directory/source-identity-rejection.json"
-
-  if bash "$runner" "$root_directory" "$result_file" x86_64 "$python_executable" \
-    >"$output_file" 2>&1; then
-    printf 'expected a mismatched source revision to be rejected\n' >&2
-    return 1
-  fi
-  grep -F \
-    "source revision mismatch: expected $source_revision, observed $implementation_revision" \
-    "$output_file" >/dev/null
+  assert_source_refusal "$runner" "$root_directory" \
+    "source revision mismatch: expected $source_revision, observed $implementation_revision"
 }
 
 test_implementation_blob_check() {
@@ -324,6 +300,14 @@ test_source_checkout_change_is_rejected() {
       chmod +x "$checkout/README.md"
       reason='source checkout mode mismatch: README.md'
       ;;
+    unreadable)
+      chmod 000 "$checkout/README.md"
+      if [[ -r $checkout/README.md ]]; then
+        printf 'unreadable file fixture requires a user who cannot read a mode-000 file\n' >&2
+        return 1
+      fi
+      reason='cannot read source checkout entry: README.md'
+      ;;
     missing)
       rm -- "$checkout/README.md"
       reason='missing source checkout entry: README.md'
@@ -392,12 +376,13 @@ test_tracked_source_edits_are_rejected() {
   local control_result="$scratch_directory/dependency-control.json"
   local disposable_root="$scratch_directory/dependency-tmp"
 
-  local original replacement
+  local empty_tree replacement
   mkdir "$disposable_root"
   git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$controlled_source"
-  original=$(git -C "$controlled_source" rev-parse HEAD:adapters/fido-custody-v1.md)
-  replacement=$(git -C "$controlled_source" hash-object -w --stdin </dev/null)
-  git -C "$controlled_source" replace "$original" "$replacement"
+  empty_tree=$(git -C "$controlled_source" mktree </dev/null)
+  replacement=$(git -C "$controlled_source" -c user.name=Fixture -c user.email=fixture@example.invalid \
+    -c commit.gpgSign=false commit-tree "$empty_tree" -m 'test: substitute an empty source tree')
+  git -C "$controlled_source" replace "$source_revision" "$replacement"
   TMPDIR="$disposable_root" \
     bash "$runner" "$controlled_source" "$control_result" "$(uname -m)" "$python_executable"
 
@@ -570,7 +555,7 @@ main() {
   done
   test_forwarding_python_wrapper_is_rejected_without_execution
   local kind
-  for kind in untracked bytecode shadow staged mode missing; do
+  for kind in untracked bytecode shadow staged mode unreadable missing; do
     test_source_checkout_change_is_rejected "$kind"
   done
   test_ambient_python_packages_are_excluded

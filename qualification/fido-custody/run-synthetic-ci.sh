@@ -111,7 +111,11 @@ expected = {
     "sacrysty_runtime/strict_json.py": "6ac33fd9ea97c03b5a0dcb24a62cab599dc6fbf58703f343f96c48e3d526d79e",
 }
 for path, digest in expected.items():
-    observed = hashlib.sha256((root / path).read_bytes()).hexdigest()
+    try:
+        data = (root / path).read_bytes()
+    except OSError:
+        sys.exit(f"cannot read source checkout entry: {path}. {sys.argv[2]}")
+    observed = hashlib.sha256(data).hexdigest()
     if observed != digest:
         sys.exit(f"source digest mismatch for {path}: expected {digest}, observed {observed}. {sys.argv[2]}")
 print(json.dumps(expected))
@@ -147,24 +151,30 @@ for record in tree.split(b"\0")[:-1]:
 
 directories = [root]
 while directories:
-    for path in directories.pop().iterdir():
-        name = str(path.relative_to(root))
-        if name == ".git":
-            continue
-        if name not in expected:
-            sys.exit(f"unexpected source checkout entry: {name}. {guidance}")
-        mode, oid = expected.pop(name)
-        status = path.lstat()
-        if stat.S_ISDIR(status.st_mode) and mode == b"040000":
-            directories.append(path)
-            continue
-        file_mode = b"100755" if status.st_mode & stat.S_IXUSR else b"100644"
-        if not stat.S_ISREG(status.st_mode) or mode != file_mode:
-            sys.exit(f"source checkout mode mismatch: {name}. {guidance}")
-        data = path.read_bytes()
-        blob = b"blob %d\0" % len(data) + data
-        if hashlib.sha1(blob).hexdigest().encode() != oid:
-            sys.exit(f"source digest mismatch for {name}: differs from pinned Git blob. {guidance}")
+    directory = directories.pop()
+    path = directory
+    try:
+        for path in directory.iterdir():
+            name = str(path.relative_to(root))
+            if name == ".git":
+                continue
+            if name not in expected:
+                sys.exit(f"unexpected source checkout entry: {name}. {guidance}")
+            mode, oid = expected.pop(name)
+            status = path.lstat()
+            if stat.S_ISDIR(status.st_mode) and mode == b"040000":
+                directories.append(path)
+                continue
+            file_mode = b"100755" if status.st_mode & stat.S_IXUSR else b"100644"
+            if not stat.S_ISREG(status.st_mode) or mode != file_mode:
+                sys.exit(f"source checkout mode mismatch: {name}. {guidance}")
+            data = path.read_bytes()
+            blob = b"blob %d\0" % len(data) + data
+            if hashlib.sha1(blob).hexdigest().encode() != oid:
+                sys.exit(f"source digest mismatch for {name}: differs from pinned Git blob. {guidance}")
+    except OSError as error:
+        name = pathlib.Path(error.filename or path).relative_to(root)
+        sys.exit(f"cannot read source checkout entry: {name}. {guidance}")
 if expected:
     sys.exit(f"missing source checkout entry: {min(expected)}. {guidance}")
 PY
@@ -290,8 +300,8 @@ main() {
   source_root=$resolved_source_root
   observed_source_revision=$(git --no-replace-objects -C "$source_root" rev-parse --verify "HEAD^{commit}")
   if [[ $observed_source_revision != "$expected_source_revision" ]]; then
-    printf 'source revision mismatch: expected %s, observed %s\n' \
-      "$expected_source_revision" "$observed_source_revision" >&2
+    printf 'source revision mismatch: expected %s, observed %s. %s\n' \
+      "$expected_source_revision" "$observed_source_revision" "$checkout_guidance" >&2
     exit 1
   fi
 
