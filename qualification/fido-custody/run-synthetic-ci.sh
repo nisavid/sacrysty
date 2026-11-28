@@ -4,17 +4,12 @@ set -euo pipefail
 readonly expected_source_revision=d8d18a0a980b129c51ff6604979ec9b9beb4ac97
 readonly checker_launcher='import importlib
 import importlib.machinery
-import os
 import pathlib
 import runpy
 import sys
 import types
 
-if not sys.argv[1] or sys.argv[2]:
-    raise RuntimeError(sys.argv[2])
-root = pathlib.Path(sys.argv[1])
-os.environ["TMPDIR"] = str(root.parent)
-os.chdir(root)
+root = pathlib.Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(root))
 for package_name in ("adapters", "conformance"):
     package_path = root / package_name
@@ -97,39 +92,14 @@ except IsADirectoryError:
 PY
 }
 
-allocate_checker_export() {
-  "$python_executable" -I -S -B - "$source_root" <<'PYTHON'
-import os
-import pathlib
-import sys
-import tempfile
-
-# Return the setup error to both checker modes if storage cannot be allocated.
-try:
-    configured = os.environ.get("TMPDIR")
-    parent = pathlib.Path(configured if configured is not None else tempfile.gettempdir()).resolve()
-    if not parent.is_dir():
-        raise RuntimeError("TMPDIR is unavailable")
-    if parent.is_relative_to(pathlib.Path(sys.argv[1])):
-        raise RuntimeError("TMPDIR must be outside the source checkout")
-    print(tempfile.mkdtemp(prefix=".fido-qualification-source.", dir=parent))
-except (OSError, RuntimeError) as error:
-    print(error)
-    sys.exit(1)
-PYTHON
-}
-
-export_verified_source_inputs() {
-  "$python_executable" -I -S -B - "$source_root" "$expected_source_revision" "$export_root" <<'PYTHON'
+verify_source_digests() {
+  "$python_executable" -I -S -B - "$source_root" <<'PY'
 import hashlib
 import json
 import pathlib
-import subprocess
 import sys
 
 root = pathlib.Path(sys.argv[1])
-revision = sys.argv[2]
-export = pathlib.Path(sys.argv[3]) if sys.argv[3] else None
 expected = {
     "adapters/fido-custody-v1.md": "3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c",
     "adapters/fido_custody.py": "93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7",
@@ -139,33 +109,63 @@ expected = {
     "sacrysty_runtime/process_groups.py": "024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662",
     "sacrysty_runtime/strict_json.py": "6ac33fd9ea97c03b5a0dcb24a62cab599dc6fbf58703f343f96c48e3d526d79e",
 }
-write_failed = False
-verified = {}
 for path, digest in expected.items():
     observed = hashlib.sha256((root / path).read_bytes()).hexdigest()
     if observed != digest:
         sys.exit(f"source digest mismatch for {path}: expected {digest}, observed {observed}")
+print(json.dumps(expected))
+PY
+}
 
-    blob = subprocess.check_output(
-        ["git", "--no-replace-objects", "-C", root, "cat-file", "blob", f"{revision}:{path}"]
-    )
-    blob_digest = hashlib.sha256(blob).hexdigest()
-    if blob_digest != digest:
-        sys.exit(f"source blob digest mismatch for {path}: expected {digest}, observed {blob_digest}")
-    if export is not None:
-        destination = export / path
-        try:
-            destination.parent.mkdir(exist_ok=True)
-            destination.write_bytes(blob)
-        except OSError as error:
-            print(error, file=sys.stderr)
-            write_failed = True
-            export = None
-    verified[path] = blob_digest
-print(json.dumps(verified))
-if write_failed:
-    sys.exit(3)  # All digests verified, but the export is incomplete.
-PYTHON
+verify_source_checkout() {
+  # A staged change still makes the checkout dirty even if the files match.
+  if ! git --no-replace-objects -C "$source_root" diff-index --quiet --cached "$expected_source_revision" --; then
+    printf 'source checkout index differs from the pinned commit\n' >&2
+    return 1
+  fi
+  "$python_executable" -I -S -B - "$source_root" "$expected_source_revision" <<'PY'
+import hashlib
+import os
+import pathlib
+import stat
+import subprocess
+import sys
+
+root = pathlib.Path(sys.argv[1])
+# Compare the filesystem directly to the pinned tree, independently of the index
+# and ignore rules. The pin contains only directories and regular files.
+tree = subprocess.check_output(
+    ["git", "--no-replace-objects", "-C", root, "ls-tree", "--full-tree", "-rtz", sys.argv[2]]
+)
+expected = {}
+for record in tree.split(b"\0")[:-1]:
+    header, name = record.split(b"\t", 1)
+    mode, _, oid = header.split()
+    expected[os.fsdecode(name)] = (mode, oid)
+
+directories = [root]
+while directories:
+    for path in directories.pop().iterdir():
+        name = str(path.relative_to(root))
+        if name == ".git":
+            continue
+        if name not in expected:
+            sys.exit(f"unexpected source checkout entry: {name}")
+        mode, oid = expected.pop(name)
+        status = path.lstat()
+        if stat.S_ISDIR(status.st_mode) and mode == b"040000":
+            directories.append(path)
+            continue
+        file_mode = b"100755" if status.st_mode & stat.S_IXUSR else b"100644"
+        if not stat.S_ISREG(status.st_mode) or mode != file_mode:
+            sys.exit(f"source checkout mode mismatch: {name}")
+        data = path.read_bytes()
+        blob = b"blob %d\0" % len(data) + data
+        if hashlib.sha1(blob).hexdigest().encode() != oid:
+            sys.exit(f"source digest mismatch for {name}: differs from pinned Git blob")
+if expected:
+    sys.exit(f"missing source checkout entry: {min(expected)}")
+PY
 }
 
 select_native_cpython() {
@@ -218,14 +218,14 @@ PY
   printf '%s\n' "$resolved"
 }
 
-main() (
+main() {
   if (($# != 4)); then
     printf 'usage: %s SOURCE_ROOT RESULT_FILE EXPECTED_ARCH PYTHON_EXECUTABLE\n' "$0" >&2
     return 2
   fi
 
   local prerequisite
-  for prerequisite in cmp git mkdir od realpath rm tr uname; do
+  for prerequisite in cmp git mkdir od realpath tr uname; do
     if ! command -v "$prerequisite" >/dev/null; then
       printf 'required command is unavailable: %s\n' "$prerequisite" >&2
       return 2
@@ -237,12 +237,12 @@ main() (
   local expected_arch=$3
   local python_executable
   local script_path script_directory implementation_root
-  local observed_source_revision source_status_before observed_arch
+  local observed_source_revision observed_arch
   local implementation_revision workflow_file workflow_file_digest preparation_digest
   local workflow_revision workflow_ref result_parent result_name
   local prospective_result_parent resolved_result_parent resolved_result_file
   local resolved_source_root
-  local normal_exit optimized_exit source_status_after clean_after
+  local normal_exit optimized_exit clean_after
 
   if ! python_executable=$(select_native_cpython "$4"); then
     return 2
@@ -293,26 +293,9 @@ main() (
     exit 1
   fi
 
-  local allocation export_root='' export_error='' verified_source_digests
-  if allocation=$(allocate_checker_export); then
-    export_root=$allocation
-    trap 'rm -rf -- "$export_root"' EXIT
-  else
-    export_error=$allocation
-  fi
-  local export_status=0
-  verified_source_digests=$(export_verified_source_inputs) || export_status=$?
-  case $export_status in
-    0) ;;
-    3) export_error='could not write verified checker export' ;;
-    *) return "$export_status" ;;
-  esac
-
-  source_status_before=$(git --no-replace-objects -C "$source_root" status --porcelain=v1 --untracked-files=all)
-  if [[ -n $source_status_before ]]; then
-    printf 'source checkout is not clean before checks\n' >&2
-    exit 1
-  fi
+  verify_source_checkout
+  local verified_source_digests
+  verified_source_digests=$(verify_source_digests)
 
   observed_arch=$(uname -m)
   if [[ $observed_arch != "$expected_arch" ]]; then
@@ -365,14 +348,13 @@ main() (
 
   export PYTHONDONTWRITEBYTECODE=1
   set +e
-  "$python_executable" -I -S -B -c "$checker_launcher" "$export_root" "$export_error"
+  "$python_executable" -I -S -B -c "$checker_launcher" "$source_root"
   normal_exit=$?
-  "$python_executable" -I -S -B -O -c "$checker_launcher" "$export_root" "$export_error"
+  "$python_executable" -I -S -B -O -c "$checker_launcher" "$source_root"
   optimized_exit=$?
   set -e
 
-  source_status_after=$(git --no-replace-objects -C "$source_root" status --porcelain=v1 --untracked-files=all)
-  if [[ -z $source_status_after ]]; then
+  if verify_source_checkout; then
     clean_after=true
   else
     clean_after=false
@@ -511,6 +493,6 @@ PY
   if ((normal_exit != 0 || optimized_exit != 0)) || [[ $clean_after != true ]]; then
     return 1
   fi
-)
+}
 
 main "$@"

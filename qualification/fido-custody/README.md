@@ -41,12 +41,15 @@ that revision and verifies the following files before execution:
 - `sacrysty_runtime/process_groups.py`
 - `sacrysty_runtime/strict_json.py`
 
-The runner checks each working file against its expected SHA-256 and reads
-the corresponding blob from the pin with Git replacements disabled. It hashes
-the blob before writing its bytes to a fresh private directory under the
-checker’s temporary root. Only the seven declared files enter this export. The result
-records their verified digests. The harness independently hashes the working
-files and reads the expected source revision from the checkout's commit.
+Direct users need a fresh checkout of the frozen revision. The runner compares
+the files and directories on disk with the pinned Git tree before either mode
+runs. An extra file or directory, including an ignored Python bytecode cache,
+fails preflight. Git ignore rules, index flags, and replacement refs cannot
+hide these differences. Both modes load the checker from that checkout.
+
+The result records the seven SHA-256 entries that passed preflight. The
+harness independently hashes those files and reads the expected revision
+from the source checkout.
 
 The frozen `adapters` and `conformance` directories have no
 `__init__.py`. For `ubuntu-24.04`, the workflow selects `/usr/bin/python3`;
@@ -67,8 +70,8 @@ is needed or executed.
 The native executable remains part of the trusted host and toolchain boundary.
 The format and self-identity checks do not attest a selected native binary or
 contain malicious native code. The checker launcher binds the `adapters` and
-`conformance` namespace package search paths directly to their exported
-directories, inserts the export root ahead of the standard library
+`conformance` namespace package search paths directly to their frozen
+directories, inserts the frozen source root ahead of the standard library
 paths, imports each executable project module, and verifies that every module
 file resolves to its declared path under that root before it runs the checker.
 `PYTHONPATH`, user-site packages, `sitecustomize`, and ambient regular
@@ -82,23 +85,9 @@ the blob at the implementation commit it records. Both comparisons read the
 original Git objects even when the checkout has replacement refs. A staged or
 unstaged edit to the executing script fails this check.
 
-Both checker modes use the private export as their working directory. The
-checker derives the root it passes to its cancellation callers from its own
-file in that export. Ignored modules, package initializers, linked caches,
-and build or tool caches in the supplied checkout can stay in place. The
-runner resolves the configured `TMPDIR` from the caller’s working directory,
-or uses Python’s default temporary directory when unset. Before allocating
-the export, it requires an existing directory whose resolved path is neither
-the original checkout path nor a child of that path. If allocation or a write
-to the export fails, the runner still verifies every declared input. When
-preflight otherwise succeeds and the result destination is writable, it
-records a failed result with both mode exits equal to 1. Neither checker
-loads a partial export. The runner removes its allocated export on exit and
-checks the original checkout for changes.
-
 The workflow runs the behavioral harness with a writable `TEST_TMPDIR`
 relative to the job's temporary directory. The harness resolves its scratch
-directory before entering any fixture checkout. The workflow then runs the
+directory before passing paths to its fixtures. The workflow then runs the
 checker under normal and optimized Python, using external disposable storage
 with bytecode writes disabled. The result records both exits, source cleanliness
 before and after execution, the selected executable's resolved path and SHA-256, runner
