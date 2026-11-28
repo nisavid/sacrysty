@@ -119,7 +119,7 @@ test_failed_preflight_invalidates_reused_results() {
     return 1
   fi
   grep -F \
-    'source revision mismatch: expected 81896a0c9f0b5af4f8c7e69e7d48da34e8e91318' \
+    'source revision mismatch: expected d8d18a0a980b129c51ff6604979ec9b9beb4ac97' \
     "$output_file" >/dev/null
   if [[ -e $regular_result || -L $regular_result ]]; then
     printf 'failed preflight retained a reused regular result\n' >&2
@@ -218,7 +218,7 @@ test_source_identity_rejection() {
     return 1
   fi
   grep -F \
-    'source revision mismatch: expected 81896a0c9f0b5af4f8c7e69e7d48da34e8e91318' \
+    'source revision mismatch: expected d8d18a0a980b129c51ff6604979ec9b9beb4ac97' \
     "$output_file" >/dev/null
 }
 
@@ -368,7 +368,7 @@ assert set(result["source"]["sha256"]) == expected_inputs
 for relative_path in expected_inputs:
     expected_digest = hashlib.sha256((source_root / relative_path).read_bytes()).hexdigest()
     assert result["source"]["sha256"][relative_path] == expected_digest
-assert result["source"]["revision"] == "81896a0c9f0b5af4f8c7e69e7d48da34e8e91318"
+assert result["source"]["revision"] == "d8d18a0a980b129c51ff6604979ec9b9beb4ac97"
 assert result["outcome"] == "passed"
 assert result["candidate_bound"] is True
 assert result["provisional"] is True
