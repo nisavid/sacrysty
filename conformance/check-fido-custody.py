@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT))
@@ -80,7 +81,7 @@ if case in ("ordered-descendant", "redirected-child"):
     readiness = os.path.join(directory, f"{case}-ready")
     release = os.path.join(directory, f"{case}-release")
     survived = os.path.join(directory, f"{case}-survived")
-    # The redirected child's orphan watchdog covers the five-second exchange,
+    # The redirected child's orphan watchdog covers the eight-second slow exchange,
     # adapter cleanup, group probe, and both two-second release/exit waits.
     watchdog_seconds = 15.0 if case == "redirected-child" else 4.0
     child = (
@@ -89,17 +90,18 @@ if case in ("ordered-descendant", "redirected-child"):
         f"release = pathlib.Path({release!r})\n"
         f"survived = pathlib.Path({survived!r})\n"
         "parent = os.getppid()\n"
+        f"if {argument == 'exit-before-ready'!r}:\n"
+        "    survived.write_text('exit-before-ready\\n', encoding='ascii')\n"
+        "    raise SystemExit\n"
         f"if {argument == 'slow-readiness'!r}:\n"
         "    time.sleep(1.25)\n"
+        f"elif {argument == 'slow-response'!r}:\n"
+        "    time.sleep(1.0)\n"
         "readiness.write_text(\n"
         "    f'{os.getpid()} {os.getpgid(0)} {parent} {os.getpgid(parent)}\\n',\n"
         "    encoding='ascii',\n"
         ")\n"
         f"deadline = time.monotonic() + {watchdog_seconds!r}\n"
-        f"if {argument == 'bad-plaintext'!r}:\n"
-        "    while not release.is_file() and time.monotonic() < deadline:\n"
-        "        time.sleep(0.01)\n"
-        "    time.sleep(0.25)  # Hold before the release poll below.\n"
         "outcome = 'alive\\n'\n"
         "while not release.is_file():\n"
         "    if time.monotonic() >= deadline:\n"
@@ -669,7 +671,11 @@ def check_ordered_descendant_cleanup(
 
     try:
         if case == "redirected-child":
-            adapter = OneShotCustodyAdapter(command, environment=environment)
+            adapter = OneShotCustodyAdapter(
+                command,
+                timeout_seconds=8.0 if schedule == "slow-response" else 5.0,
+                environment=environment,
+            )
             response = adapter.unwrap(request_for(f"{case}:{schedule}"))
             require(
                 response.plaintext == b"synthetic plaintext canary",
@@ -749,7 +755,11 @@ def omit_group_cleanup() -> Iterator[None]:
 
     def reap_leader_without_group_cleanup(process: subprocess.Popen[bytes]) -> None:
         # This control deliberately omits the group signal and absence probe.
-        process.wait(timeout=1.0)
+        try:
+            process.wait(timeout=1.0)
+        except subprocess.TimeoutExpired:
+            real_terminate_and_reap(process)
+            raise
         for pipe in (process.stdin, process.stdout, process.stderr):
             if pipe is not None:
                 try:
@@ -783,10 +793,51 @@ def check_ordered_descendant_broken_cleanup_control(
     )
 
 
+def check_redirected_child_failed_readiness(
+    directory: pathlib.Path, command: list[str], environment: dict[str, str]
+) -> None:
+    with omit_group_cleanup(), patch.object(
+        fido_custody, "_terminate_and_reap", wraps=fido_custody._terminate_and_reap
+    ) as cleanup:
+        try:
+            check_ordered_descendant_cleanup(
+                directory, command, environment, "redirected-child", "exit-before-ready"
+            )
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            raise AssertionError("missing readiness did not fail the cleanup control")
+
+    (worker,) = cleanup.call_args.args
+    try:
+        require(
+            (directory / "redirected-child-survived").read_bytes() == b"exit-before-ready\n"
+            and not (directory / "redirected-child-ready").exists(),
+            "redirected child did not exit before readiness",
+        )
+        require(worker.returncode is not None, "failed readiness left the leader unreaped")
+        require(
+            not process_group_exists(worker.pid), "failed readiness left the group alive"
+        )
+    finally:
+        if worker.returncode is None:
+            fido_custody._terminate_and_reap(worker)
+
+
 def check_redirected_child_exceptional_teardown(
     directory: pathlib.Path, command: list[str], environment: dict[str, str]
 ) -> None:
-    with omit_group_cleanup():
+    completed_group = None
+    real_wait = wait_for_process_group_exit
+
+    def record_group_exit(process_group: int, *, timeout_seconds: float) -> None:
+        nonlocal completed_group
+        real_wait(process_group, timeout_seconds=timeout_seconds)
+        completed_group = process_group
+
+    with omit_group_cleanup(), patch.object(
+        sys.modules[__name__], "wait_for_process_group_exit", record_group_exit
+    ):
         try:
             check_ordered_descendant_cleanup(
                 directory, command, environment, "redirected-child", "bad-plaintext"
@@ -794,10 +845,13 @@ def check_redirected_child_exceptional_teardown(
         except AssertionError as exc:
             if str(exc) != "worker response preceding redirected child was not accepted":
                 raise
+            group = read_ordered_descendant_group(directory / "redirected-child-ready")
+            require(
+                completed_group == group,
+                "plaintext error returned without a completed group wait",
+            )
         else:
             raise AssertionError("redirected child fixture accepted unexpected plaintext")
-    group = read_ordered_descendant_group(directory / "redirected-child-ready")
-    require(not process_group_exists(group), "plaintext error returned before group exit")
     require(
         (directory / "redirected-child-survived").read_bytes() == b"alive\n",
         "redirected child did not acknowledge release during exceptional teardown",
@@ -2024,6 +2078,7 @@ def main() -> None:
                 directory_path, command, environment, case, schedule
             )
 
+        check_redirected_child_failed_readiness(directory_path, command, environment)
         check_redirected_child_exceptional_teardown(directory_path, command, environment)
 
         cleanup_denied_marker = pathlib.Path(directory) / "cleanup-denied-child-pid"
