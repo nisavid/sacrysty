@@ -43,13 +43,17 @@ that revision and verifies the following files before execution:
 
 Direct users need a fresh checkout of the frozen revision. The runner compares
 the files and directories on disk with the pinned Git tree before either mode
-runs. An extra file or directory, including an ignored Python bytecode cache,
-fails preflight. Git ignore rules, index flags, and replacement refs cannot
-hide these differences. Both modes load the checker from that checkout.
+runs. If the index, a tracked entry, or a verified digest differs, or the
+checkout contains an extra entry such as an ignored Python bytecode cache,
+the refusal identifies the mismatch and directs the caller to use a fresh
+checkout of the pinned revision. Git ignore rules, index flags, and
+replacement refs cannot hide these differences. Both modes load the checker
+from that checkout.
 
 The result records the seven SHA-256 entries that passed preflight. The
 harness independently hashes those files and reads the expected revision
-from the source checkout.
+from the source checkout. It also exercises the SHA-256 refusal with clean
+source and a disposable runner commit that expects one incorrect digest.
 
 The frozen `adapters` and `conformance` directories have no
 `__init__.py`. For `ubuntu-24.04`, the workflow selects `/usr/bin/python3`;

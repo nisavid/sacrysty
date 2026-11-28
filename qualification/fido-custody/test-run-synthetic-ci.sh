@@ -271,43 +271,66 @@ test_implementation_blob_check() {
   [[ ! -e $result_file ]]
 }
 
-test_extra_source_entry_is_rejected() {
-  local kind=$1 unexpected
-  local checkout="$scratch_directory/$kind-source"
-  local result="$scratch_directory/$kind.json" output="$scratch_directory/$kind.log"
+assert_source_refusal() {
+  local selected_runner=$1 checkout=$2 reason=$3
+  local result="$scratch_directory/refusal.json" output="$scratch_directory/refusal.log"
+  printf '{"outcome":"passed","stale":true}\n' >"$result"
+  if TMPDIR="$scratch_directory" bash "$selected_runner" "$checkout" "$result" "$(uname -m)" "$python_executable" \
+    >"$output" 2>&1; then
+    printf 'runner accepted source despite %s\n' "$reason" >&2
+    return 1
+  fi
+  printf '%s. Use a fresh checkout of the pinned revision.\n' "$reason" | cmp - "$output"
+  [[ ! -e $result && ! -L $result ]]
+}
 
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+test_source_checkout_change_is_rejected() {
+  local kind=$1 entry reason
+  local checkout="$scratch_directory/$kind-source"
+
+  mkdir -p "$scratch_directory/empty-git-template"
+  GIT_TEMPLATE_DIR="$scratch_directory/empty-git-template" \
+    git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
   git -C "$checkout" config status.showUntrackedFiles no
   case $kind in
     untracked)
-      unexpected=extra.txt
-      : >"$checkout/$unexpected"
+      entry=extra.txt
+      : >"$checkout/$entry"
+      reason="unexpected source checkout entry: $entry"
       ;;
     bytecode)
-      unexpected=adapters/__pycache__
-      printf '/%s/\n' "$unexpected" >>"$checkout/.git/info/exclude"
+      entry=adapters/__pycache__
+      mkdir -p "$checkout/.git/info"
+      printf '/%s/\n' "$entry" >>"$checkout/.git/info/exclude"
       "$python_executable" -I -S -B -m py_compile "$checkout/adapters/fido_custody.py"
-      git -C "$checkout" check-ignore -q -- "$unexpected/"
+      git -C "$checkout" check-ignore -q -- "$entry/"
+      reason="unexpected source checkout entry: $entry"
       ;;
     shadow)
-      unexpected=adapters/fido_custody
-      mkdir "$checkout/$unexpected"
-      : >"$checkout/$unexpected/__init__.py"
-      printf '/%s/\n' "$unexpected" >"$scratch_directory/excludes"
+      entry=adapters/fido_custody
+      mkdir "$checkout/$entry"
+      : >"$checkout/$entry/__init__.py"
+      printf '/%s/\n' "$entry" >"$scratch_directory/excludes"
       git -C "$checkout" config core.excludesFile "$scratch_directory/excludes"
-      git -C "$checkout" check-ignore -q -- "$unexpected/"
+      git -C "$checkout" check-ignore -q -- "$entry/"
+      reason="unexpected source checkout entry: $entry"
+      ;;
+    staged)
+      printf '\n' >>"$checkout/README.md"
+      git -C "$checkout" add -- README.md
+      reason='source checkout index differs from the pinned commit'
+      ;;
+    mode)
+      chmod +x "$checkout/README.md"
+      reason='source checkout mode mismatch: README.md'
+      ;;
+    missing)
+      rm -- "$checkout/README.md"
+      reason='missing source checkout entry: README.md'
       ;;
   esac
 
-  printf '{"outcome":"passed","stale":true}\n' >"$result"
-  if TMPDIR="$scratch_directory" bash "$runner" "$checkout" "$result" "$(uname -m)" "$python_executable" \
-    >"$output" 2>&1; then
-    printf 'expected preflight to reject %s\n' "$unexpected" >&2
-    return 1
-  fi
-  # Either checker would produce output and the runner would emit a fresh result.
-  printf 'unexpected source checkout entry: %s\n' "$unexpected" | cmp - "$output"
-  [[ ! -e $result && ! -L $result ]]
+  assert_source_refusal "$runner" "$checkout" "$reason"
 }
 
 test_checker_failure_propagation() {
@@ -334,11 +357,39 @@ PY
   [[ $(grep -Fxc "RuntimeError: $expected_error" "$output_file") == 2 ]]
 }
 
-test_imported_dependency_digest_rejection() {
+test_expected_sha256_mismatch_is_rejected() {
+  local checkout="$scratch_directory/wrong-expected-digest"
+  local runner_path=qualification/fido-custody/run-synthetic-ci.sh
+  local input=adapters/fido-custody-v1.md
+  local expected observed fixture_revision
+
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$root_directory" "$checkout"
+  printf -v expected '%064d' 0
+  observed=$("$python_executable" -I -S -B - "$checkout/$runner_path" "$source_root/$input" "$expected" <<'PY'
+import hashlib
+import pathlib
+import sys
+
+runner = pathlib.Path(sys.argv[1])
+observed = hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes()).hexdigest()
+expected = sys.argv[3]
+script = runner.read_text(encoding="utf-8")
+if script.count(observed) != 1 or observed == expected:
+    sys.exit("could not substitute one incorrect expected SHA-256 in the fixture")
+runner.write_text(script.replace(observed, expected), encoding="utf-8")
+print(observed)
+PY
+)
+  git -C "$checkout" -c user.name=Fixture -c user.email=fixture@example.invalid \
+    -c commit.gpgSign=false commit --quiet -m 'test: substitute an incorrect expected digest' -- "$runner_path"
+  fixture_revision=$(git -C "$checkout" rev-parse HEAD)
+  SACRYSTY_WORKFLOW_SHA="$fixture_revision" assert_source_refusal "$checkout/$runner_path" "$source_root" \
+    "source digest mismatch for $input: expected $expected, observed $observed"
+}
+
+test_tracked_source_edits_are_rejected() {
   local controlled_source="$scratch_directory/controlled-source"
   local control_result="$scratch_directory/dependency-control.json"
-  local mismatch_result="$scratch_directory/dependency-mismatch.json"
-  local output_file="$scratch_directory/dependency-mismatch.log"
   local disposable_root="$scratch_directory/dependency-tmp"
 
   local original replacement
@@ -360,19 +411,8 @@ test_imported_dependency_digest_rejection() {
     sacrysty_runtime/process_groups.py \
     sacrysty_runtime/strict_json.py; do
     printf '\n' >>"$controlled_source/$dependency"
-    if TMPDIR="$disposable_root" \
-      bash "$runner" "$controlled_source" "$mismatch_result" "$(uname -m)" "$python_executable" \
-      >"$output_file" 2>&1; then
-      printf 'expected a changed imported dependency to be rejected\n' >&2
-      return 1
-    fi
-    grep -F \
-      "source digest mismatch for $dependency:" \
-      "$output_file" >/dev/null
-    if [[ -e $mismatch_result || -L $mismatch_result ]]; then
-      printf 'dependency mismatch must be rejected before checker execution\n' >&2
-      return 1
-    fi
+    assert_source_refusal "$runner" "$controlled_source" \
+      "source digest mismatch for $dependency: differs from pinned Git blob"
     cp "$source_root/$dependency" "$controlled_source/$dependency"
   done
 }
@@ -529,9 +569,10 @@ main() {
     done
   done
   test_forwarding_python_wrapper_is_rejected_without_execution
-  test_extra_source_entry_is_rejected untracked
-  test_extra_source_entry_is_rejected bytecode
-  test_extra_source_entry_is_rejected shadow
+  local kind
+  for kind in untracked bytecode shadow staged mode missing; do
+    test_source_checkout_change_is_rejected "$kind"
+  done
   test_ambient_python_packages_are_excluded
   test_failed_preflight_invalidates_reused_results
   test_source_contained_result_request_preserves_source
@@ -539,7 +580,8 @@ main() {
   test_source_identity_rejection
   test_checker_failure_propagation "$scratch_directory/missing" "TMPDIR is unavailable"
   test_checker_failure_propagation "$source_root" "TMPDIR must be outside the source checkout"
-  test_imported_dependency_digest_rejection
+  test_tracked_source_edits_are_rejected
+  test_expected_sha256_mismatch_is_rejected
   test_successful_candidate_run_records_observations
   printf 'fido custody qualification runner tests passed\n'
 }

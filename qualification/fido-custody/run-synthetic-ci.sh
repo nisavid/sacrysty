@@ -2,6 +2,7 @@
 set -euo pipefail
 
 readonly expected_source_revision=d8d18a0a980b129c51ff6604979ec9b9beb4ac97
+readonly checkout_guidance='Use a fresh checkout of the pinned revision.'
 readonly checker_launcher='import importlib
 import importlib.machinery
 import pathlib
@@ -93,7 +94,7 @@ PY
 }
 
 verify_source_digests() {
-  "$python_executable" -I -S -B - "$source_root" <<'PY'
+  "$python_executable" -I -S -B - "$source_root" "$checkout_guidance" <<'PY'
 import hashlib
 import json
 import pathlib
@@ -112,7 +113,7 @@ expected = {
 for path, digest in expected.items():
     observed = hashlib.sha256((root / path).read_bytes()).hexdigest()
     if observed != digest:
-        sys.exit(f"source digest mismatch for {path}: expected {digest}, observed {observed}")
+        sys.exit(f"source digest mismatch for {path}: expected {digest}, observed {observed}. {sys.argv[2]}")
 print(json.dumps(expected))
 PY
 }
@@ -120,10 +121,10 @@ PY
 verify_source_checkout() {
   # A staged change still makes the checkout dirty even if the files match.
   if ! git --no-replace-objects -C "$source_root" diff-index --quiet --cached "$expected_source_revision" --; then
-    printf 'source checkout index differs from the pinned commit\n' >&2
+    printf 'source checkout index differs from the pinned commit. %s\n' "$checkout_guidance" >&2
     return 1
   fi
-  "$python_executable" -I -S -B - "$source_root" "$expected_source_revision" <<'PY'
+  "$python_executable" -I -S -B - "$source_root" "$expected_source_revision" "$checkout_guidance" <<'PY'
 import hashlib
 import os
 import pathlib
@@ -132,6 +133,7 @@ import subprocess
 import sys
 
 root = pathlib.Path(sys.argv[1])
+guidance = sys.argv[3]
 # Compare the filesystem directly to the pinned tree, independently of the index
 # and ignore rules. The pin contains only directories and regular files.
 tree = subprocess.check_output(
@@ -150,7 +152,7 @@ while directories:
         if name == ".git":
             continue
         if name not in expected:
-            sys.exit(f"unexpected source checkout entry: {name}")
+            sys.exit(f"unexpected source checkout entry: {name}. {guidance}")
         mode, oid = expected.pop(name)
         status = path.lstat()
         if stat.S_ISDIR(status.st_mode) and mode == b"040000":
@@ -158,13 +160,13 @@ while directories:
             continue
         file_mode = b"100755" if status.st_mode & stat.S_IXUSR else b"100644"
         if not stat.S_ISREG(status.st_mode) or mode != file_mode:
-            sys.exit(f"source checkout mode mismatch: {name}")
+            sys.exit(f"source checkout mode mismatch: {name}. {guidance}")
         data = path.read_bytes()
         blob = b"blob %d\0" % len(data) + data
         if hashlib.sha1(blob).hexdigest().encode() != oid:
-            sys.exit(f"source digest mismatch for {name}: differs from pinned Git blob")
+            sys.exit(f"source digest mismatch for {name}: differs from pinned Git blob. {guidance}")
 if expected:
-    sys.exit(f"missing source checkout entry: {min(expected)}")
+    sys.exit(f"missing source checkout entry: {min(expected)}. {guidance}")
 PY
 }
 
