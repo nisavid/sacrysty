@@ -10,11 +10,11 @@ import runpy
 import sys
 import types
 
-root = pathlib.Path(sys.argv[1]).resolve()
-checkout = pathlib.Path(sys.argv[2])
-temporary_root = pathlib.Path(os.environ["TMPDIR"])
-if any(path.exists() and path.samefile(checkout) for path in (temporary_root, *temporary_root.parents)):
-    raise RuntimeError("TMPDIR must be outside the source checkout")
+if not sys.argv[1]:
+    raise RuntimeError(sys.argv[2])
+root = pathlib.Path(sys.argv[1])
+os.environ["TMPDIR"] = str(root.parent)
+os.chdir(root)
 sys.path.insert(0, str(root))
 for package_name in ("adapters", "conformance"):
     package_path = root / package_name
@@ -64,20 +64,12 @@ print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())
 PY
 }
 
-external_result_parent() {
-  "$python_executable" -I -S -B - "$1" "$resolved_source_root" <<'PY'
+canonicalize_path() {
+  "$python_executable" -I -S -B - "$1" <<'PY'
 import pathlib
 import sys
 
-parent = pathlib.Path(sys.argv[1]).resolve()
-checkout = pathlib.Path(sys.argv[2])
-for path in (parent, *parent.parents):
-    try:
-        if path.samefile(checkout):
-            sys.exit("result storage must be outside the synthetic source checkout")
-    except FileNotFoundError:
-        continue
-print(parent)
+print(pathlib.Path(sys.argv[1]).resolve(strict=False))
 PY
 }
 
@@ -105,6 +97,28 @@ except IsADirectoryError:
 PY
 }
 
+allocate_checker_export() {
+  "$python_executable" -I -S -B - "$source_root" <<'PYTHON'
+import os
+import pathlib
+import sys
+import tempfile
+
+# Return the setup error to both checker modes if storage cannot be allocated.
+try:
+    configured = os.environ.get("TMPDIR")
+    parent = pathlib.Path(configured if configured is not None else tempfile.gettempdir()).resolve()
+    if not parent.is_dir():
+        raise RuntimeError("TMPDIR is unavailable")
+    if parent.is_relative_to(pathlib.Path(sys.argv[1])):
+        raise RuntimeError("TMPDIR must be outside the source checkout")
+    print(tempfile.mkdtemp(prefix=".fido-qualification-source.", dir=parent))
+except (OSError, RuntimeError) as error:
+    print(error)
+    sys.exit(1)
+PYTHON
+}
+
 export_verified_source_inputs() {
   "$python_executable" -I -S -B - "$source_root" "$expected_source_revision" "$export_root" <<'PYTHON'
 import hashlib
@@ -115,7 +129,7 @@ import sys
 
 root = pathlib.Path(sys.argv[1])
 revision = sys.argv[2]
-export = pathlib.Path(sys.argv[3])
+export = pathlib.Path(sys.argv[3]) if sys.argv[3] else None
 expected = {
     "adapters/fido-custody-v1.md": "3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c",
     "adapters/fido_custody.py": "93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7",
@@ -137,9 +151,10 @@ for path, digest in expected.items():
     blob_digest = hashlib.sha256(blob).hexdigest()
     if blob_digest != digest:
         sys.exit(f"source blob digest mismatch for {path}: expected {digest}, observed {blob_digest}")
-    destination = export / path
-    destination.parent.mkdir(exist_ok=True)
-    destination.write_bytes(blob)
+    if export is not None:
+        destination = export / path
+        destination.parent.mkdir(exist_ok=True)
+        destination.write_bytes(blob)
     verified[path] = blob_digest
 print(json.dumps(verified))
 PYTHON
@@ -202,7 +217,7 @@ main() (
   fi
 
   local prerequisite
-  for prerequisite in cmp git mkdir mktemp od realpath rm tr uname; do
+  for prerequisite in cmp git mkdir od realpath rm tr uname; do
     if ! command -v "$prerequisite" >/dev/null; then
       printf 'required command is unavailable: %s\n' "$prerequisite" >&2
       return 2
@@ -246,9 +261,19 @@ main() (
     exit 1
   fi
 
-  prospective_result_parent=$(external_result_parent "$result_parent")
-  mkdir -p "$prospective_result_parent"
-  resolved_result_parent=$(external_result_parent "$prospective_result_parent")
+  prospective_result_parent=$(canonicalize_path "$result_parent")
+  if [[ $prospective_result_parent == "$resolved_source_root" ||
+    $prospective_result_parent == "$resolved_source_root"/* ]]; then
+    printf 'result storage must be outside the synthetic source checkout\n' >&2
+    exit 1
+  fi
+  mkdir -p "$result_parent"
+  resolved_result_parent=$(cd "$result_parent" && pwd -P)
+  if [[ $resolved_result_parent == "$resolved_source_root" ||
+    $resolved_result_parent == "$resolved_source_root"/* ]]; then
+    printf 'result storage must be outside the synthetic source checkout\n' >&2
+    exit 1
+  fi
   resolved_result_file="$resolved_result_parent/$result_name"
   invalidate_result_entry "$resolved_result_file"
 
@@ -260,9 +285,13 @@ main() (
     exit 1
   fi
 
-  local export_root verified_source_digests
-  export_root=$(mktemp -d "$resolved_result_parent/.fido-qualification-source.XXXXXX")
-  trap 'rm -rf -- "$export_root"' EXIT
+  local allocation export_root='' export_error='' verified_source_digests
+  if allocation=$(allocate_checker_export); then
+    export_root=$allocation
+    trap 'rm -rf -- "$export_root"' EXIT
+  else
+    export_error=$allocation
+  fi
   verified_source_digests=$(export_verified_source_inputs)
 
   source_status_before=$(git --no-replace-objects -C "$source_root" status --porcelain=v1 --untracked-files=all)
@@ -320,23 +349,11 @@ main() (
     exit 1
   fi
 
-  # Resolve the caller's temporary storage before changing the working directory.
-  local checker_tmpdir
-  checker_tmpdir=$("$python_executable" -I -S -B - <<'PY'
-import os
-import pathlib
-import tempfile
-
-configured = os.environ.get("TMPDIR")
-print(pathlib.Path(configured if configured is not None else tempfile.gettempdir()).resolve())
-PY
-)
-  cd "$export_root"
-  export TMPDIR="$checker_tmpdir" PYTHONDONTWRITEBYTECODE=1
+  export PYTHONDONTWRITEBYTECODE=1
   set +e
-  "$python_executable" -I -S -B -c "$checker_launcher" "$export_root" "$source_root"
+  "$python_executable" -I -S -B -c "$checker_launcher" "$export_root" "$export_error"
   normal_exit=$?
-  "$python_executable" -I -S -B -O -c "$checker_launcher" "$export_root" "$source_root"
+  "$python_executable" -I -S -B -O -c "$checker_launcher" "$export_root" "$export_error"
   optimized_exit=$?
   set -e
 
