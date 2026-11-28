@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly expected_source_revision=81896a0c9f0b5af4f8c7e69e7d48da34e8e91318
+readonly expected_source_revision=d8d18a0a980b129c51ff6604979ec9b9beb4ac97
 readonly checker_launcher='import importlib
 import importlib.machinery
 import pathlib
@@ -235,7 +235,7 @@ main() {
   verify_digest adapters/fido_custody.py \
     93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7
   verify_digest conformance/check-fido-custody.py \
-    1018646728e43f14f566c06efc1e89789d93e81bbd913d94a356579fc463f571
+    a9ce7095256967ad26ca8da54684728b51a3e92a5569b43d0ff6f404dc5ee767
   verify_digest conformance/test_support.py \
     53f8a6c30422031342ed47215ac5d9b91c0f1ab8d55defc306fdeb28e3cd1692
   verify_digest sacrysty_runtime/__init__.py \
@@ -378,7 +378,7 @@ record = {
         "sha256": {
             "adapters/fido-custody-v1.md": "3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c",
             "adapters/fido_custody.py": "93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7",
-            "conformance/check-fido-custody.py": "1018646728e43f14f566c06efc1e89789d93e81bbd913d94a356579fc463f571",
+            "conformance/check-fido-custody.py": "a9ce7095256967ad26ca8da54684728b51a3e92a5569b43d0ff6f404dc5ee767",
             "conformance/test_support.py": "53f8a6c30422031342ed47215ac5d9b91c0f1ab8d55defc306fdeb28e3cd1692",
             "sacrysty_runtime/__init__.py": "9a544524cda604a26f6451e1f81c14450d6e027487c5b6ee02401dfd24b8acf0",
             "sacrysty_runtime/process_groups.py": "024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662",

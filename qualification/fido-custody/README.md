@@ -30,7 +30,7 @@ workflow, source, runtime, exits, and limits that the run actually observed.
 ## Current source layer
 
 The current workflow freezes synthetic source revision
-[`81896a0c9f0b5af4f8c7e69e7d48da34e8e91318`](https://github.com/nisavid/sacrysty/commit/81896a0c9f0b5af4f8c7e69e7d48da34e8e91318).
+[`d8d18a0a980b129c51ff6604979ec9b9beb4ac97`](https://github.com/nisavid/sacrysty/commit/d8d18a0a980b129c51ff6604979ec9b9beb4ac97).
 The runner verifies the exact bytes of the current direct-FIDO runtime closure
 before execution:
 
@@ -79,6 +79,16 @@ writes disabled. The result records both exits, source cleanliness before and
 after execution, the selected executable's resolved path and SHA-256, runner
 and Python facts, and the workflow and source identities.
 
+In each platform job, `Run candidate-bound direct synthetic checks` prints
+`fido custody synthetic conformance passed` once per successful mode. Both
+modes exercise the ordered descendant check with real cleanup and then with
+group cleanup deliberately omitted. The checker catches the expected
+`OrderedDescendantSurvived` in the control and prints no separate control
+result. A pass requires real cleanup to pass and the control to raise that
+exception. `Retain the value-free provisional result` prints the JSON record
+and copies it to the job summary, including `checks.normal_exit` and
+`checks.optimized_exit`.
+
 ## Result destination behavior
 
 A well-formed invocation with available prerequisites and an existing source
@@ -126,7 +136,7 @@ Qualification requires fresh hosted runs and whole-increment review of this
 runner and workflow bound to that source; source validation does not supply
 those downstream results.
 
-The maintained [genesis validation procedure](https://github.com/nisavid/sacrysty/blob/81896a0c9f0b5af4f8c7e69e7d48da34e8e91318/docs/agents/genesis-validation.md)
+The maintained [genesis validation procedure](https://github.com/nisavid/sacrysty/blob/d8d18a0a980b129c51ff6604979ec9b9beb4ac97/docs/agents/genesis-validation.md)
 owns full source validation. This qualification runner invokes only the direct
 synthetic custody checker against its separately frozen input set. The checker
 uses the native C compiler to build a disposable environment-observation
