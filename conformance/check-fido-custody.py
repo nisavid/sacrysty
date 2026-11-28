@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import errno
 import fcntl
 from fractions import Fraction
@@ -78,17 +80,26 @@ if case in ("ordered-descendant", "redirected-child"):
     readiness = os.path.join(directory, f"{case}-ready")
     release = os.path.join(directory, f"{case}-release")
     survived = os.path.join(directory, f"{case}-survived")
+    # The redirected child's orphan watchdog covers the five-second exchange,
+    # adapter cleanup, group probe, and both two-second release/exit waits.
+    watchdog_seconds = 15.0 if case == "redirected-child" else 4.0
     child = (
         "import os,pathlib,time\n"
         f"readiness = pathlib.Path({readiness!r})\n"
         f"release = pathlib.Path({release!r})\n"
         f"survived = pathlib.Path({survived!r})\n"
         "parent = os.getppid()\n"
+        f"if {argument == 'slow-readiness'!r}:\n"
+        "    time.sleep(1.25)\n"
         "readiness.write_text(\n"
         "    f'{os.getpid()} {os.getpgid(0)} {parent} {os.getpgid(parent)}\\n',\n"
         "    encoding='ascii',\n"
         ")\n"
-        "deadline = time.monotonic() + 4.0\n"
+        f"deadline = time.monotonic() + {watchdog_seconds!r}\n"
+        f"if {argument == 'bad-plaintext'!r}:\n"
+        "    while not release.is_file() and time.monotonic() < deadline:\n"
+        "        time.sleep(0.01)\n"
+        "    time.sleep(0.25)  # Hold before the release poll below.\n"
         "outcome = 'alive\\n'\n"
         "while not release.is_file():\n"
         "    if time.monotonic() >= deadline:\n"
@@ -111,9 +122,11 @@ if case in ("ordered-descendant", "redirected-child"):
             readiness_record = ""
         if readiness_record == expected:
             break
-        if time.monotonic() >= deadline:
+        if case == "ordered-descendant" and time.monotonic() >= deadline:
             raise SystemExit(20)
         time.sleep(0.01)
+    if argument == "slow-response":
+        time.sleep(4.2)
 if case == "cleanup-denied":
     marker = os.path.join(os.path.dirname(__file__), "cleanup-denied-child-pid")
     child = (
@@ -137,7 +150,7 @@ if case == "crash":
 if case == "partial":
     print('{"status":"ok"}', end="")
     raise SystemExit(0)
-if case == "mismatch":
+if case == "mismatch" or (case == "redirected-child" and argument == "bad-plaintext"):
     plaintext = b"wrong"
 else:
     plaintext = b"synthetic plaintext canary"
@@ -617,9 +630,7 @@ class OrderedDescendantSurvived(AssertionError):
     pass
 
 
-def read_ordered_descendant_readiness(
-    marker: pathlib.Path,
-) -> tuple[int, int, int, int]:
+def read_ordered_descendant_group(marker: pathlib.Path) -> int:
     try:
         record = marker.read_bytes()
     except OSError as exc:
@@ -635,7 +646,12 @@ def read_ordered_descendant_readiness(
     canonical_record = b" ".join(encoded_values) + b"\n"
     if any(value <= 0 for value in values) or record != canonical_record:
         raise AssertionError("ordered descendant readiness record is not canonical")
-    return values
+    _child_pid, child_group, worker_pid, worker_group = values
+    require(
+        child_group == worker_group == worker_pid,
+        "ordered descendant did not share the worker process group",
+    )
+    return child_group
 
 
 def check_ordered_descendant_cleanup(
@@ -643,6 +659,7 @@ def check_ordered_descendant_cleanup(
     command: list[str],
     environment: dict[str, str],
     case: str,
+    schedule: str = "",
 ) -> None:
     readiness = directory / f"{case}-ready"
     release = directory / f"{case}-release"
@@ -653,7 +670,7 @@ def check_ordered_descendant_cleanup(
     try:
         if case == "redirected-child":
             adapter = OneShotCustodyAdapter(command, environment=environment)
-            response = adapter.unwrap(request_for(case))
+            response = adapter.unwrap(request_for(f"{case}:{schedule}"))
             require(
                 response.plaintext == b"synthetic plaintext canary",
                 "worker response preceding redirected child was not accepted",
@@ -664,14 +681,7 @@ def check_ordered_descendant_cleanup(
                 request_for(case),
                 "worker timeout",
             )
-        _child_pid, child_group, worker_pid, worker_group = (
-            read_ordered_descendant_readiness(readiness)
-        )
-        require(
-            child_group == worker_group == worker_pid,
-            "ordered descendant did not share the worker process group",
-        )
-
+        child_group = read_ordered_descendant_group(readiness)
         try:
             os.killpg(child_group, 0)
         except ProcessLookupError:
@@ -683,6 +693,14 @@ def check_ordered_descendant_cleanup(
         try:
             release.write_text("release\n", encoding="ascii")
         except OSError:
+            pass
+        # The response or its probe can fail after the child published readiness.
+        # Keep its release marker available through teardown and preserve the error.
+        try:
+            wait_for_process_group_exit(
+                read_ordered_descendant_group(readiness), timeout_seconds=2.0
+            )
+        except (AssertionError, OSError):
             pass
         raise
     if group_present:
@@ -725,12 +743,8 @@ def check_deadline_is_not_survival() -> None:
     raise AssertionError("watchdog deadline passed the cleanup check")
 
 
-def check_ordered_descendant_broken_cleanup_control(
-    directory: pathlib.Path,
-    command: list[str],
-    environment: dict[str, str],
-    case: str,
-) -> None:
+@contextmanager
+def omit_group_cleanup() -> Iterator[None]:
     real_terminate_and_reap = fido_custody._terminate_and_reap
 
     def reap_leader_without_group_cleanup(process: subprocess.Popen[bytes]) -> None:
@@ -743,18 +757,50 @@ def check_ordered_descendant_broken_cleanup_control(
                 except OSError:
                     pass
 
-    control_failed = False
     try:
         fido_custody._terminate_and_reap = reap_leader_without_group_cleanup
-        try:
-            check_ordered_descendant_cleanup(directory, command, environment, case)
-        except OrderedDescendantSurvived:
-            control_failed = True
+        yield
     finally:
         fido_custody._terminate_and_reap = real_terminate_and_reap
+
+
+def check_ordered_descendant_broken_cleanup_control(
+    directory: pathlib.Path,
+    command: list[str],
+    environment: dict[str, str],
+    case: str,
+    schedule: str = "",
+) -> None:
+    with omit_group_cleanup():
+        try:
+            check_ordered_descendant_cleanup(
+                directory, command, environment, case, schedule
+            )
+        except OrderedDescendantSurvived:
+            return
+    raise AssertionError(
+        f"{case} control did not witness a live descendant after omitted cleanup"
+    )
+
+
+def check_redirected_child_exceptional_teardown(
+    directory: pathlib.Path, command: list[str], environment: dict[str, str]
+) -> None:
+    with omit_group_cleanup():
+        try:
+            check_ordered_descendant_cleanup(
+                directory, command, environment, "redirected-child", "bad-plaintext"
+            )
+        except AssertionError as exc:
+            if str(exc) != "worker response preceding redirected child was not accepted":
+                raise
+        else:
+            raise AssertionError("redirected child fixture accepted unexpected plaintext")
+    group = read_ordered_descendant_group(directory / "redirected-child-ready")
+    require(not process_group_exists(group), "plaintext error returned before group exit")
     require(
-        control_failed,
-        f"{case} control did not witness a live descendant after omitted cleanup",
+        (directory / "redirected-child-survived").read_bytes() == b"alive\n",
+        "redirected child did not acknowledge release during exceptional teardown",
     )
 
 
@@ -1965,11 +2011,20 @@ def main() -> None:
             )
             if time.monotonic() - started >= 0.8:
                 raise AssertionError(f"{case} was not rejected at the byte limit")
-        for case in ("ordered-descendant", "redirected-child"):
-            check_ordered_descendant_cleanup(directory_path, command, environment, case)
-            check_ordered_descendant_broken_cleanup_control(
-                directory_path, command, environment, case
+        for case, schedule in (
+            ("ordered-descendant", ""),
+            ("redirected-child", ""),
+            ("redirected-child", "slow-readiness"),
+            ("redirected-child", "slow-response"),
+        ):
+            check_ordered_descendant_cleanup(
+                directory_path, command, environment, case, schedule
             )
+            check_ordered_descendant_broken_cleanup_control(
+                directory_path, command, environment, case, schedule
+            )
+
+        check_redirected_child_exceptional_teardown(directory_path, command, environment)
 
         cleanup_denied_marker = pathlib.Path(directory) / "cleanup-denied-child-pid"
         denied_process_group: int | None = None
