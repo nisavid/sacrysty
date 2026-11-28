@@ -29,10 +29,9 @@ workflow, source, runtime, exits, and limits that the run actually observed.
 
 ## Current source layer
 
-The current workflow freezes synthetic source revision
-[`d8d18a0a980b129c51ff6604979ec9b9beb4ac97`](https://github.com/nisavid/sacrysty/commit/d8d18a0a980b129c51ff6604979ec9b9beb4ac97).
-The runner verifies the exact bytes of the current direct-FIDO runtime closure
-before execution:
+The frozen synthetic source revision is the `ref` in the qualification
+workflow's frozen-source checkout step. The runner independently requires
+that revision and verifies the following files before execution:
 
 - `adapters/fido_custody.py`
 - `adapters/fido-custody-v1.md`
@@ -42,9 +41,10 @@ before execution:
 - `sacrysty_runtime/process_groups.py`
 - `sacrysty_runtime/strict_json.py`
 
-The expected SHA-256 values live in the runner and are copied into each emitted
-result. They are not repeated here so this entrypoint cannot become a competing
-input manifest.
+The runner uses the same path and SHA-256 entries for preflight and the result.
+The harness independently hashes these files in the frozen checkout and compares
+them with the recorded entries. It reads the expected source revision from that
+checkout's commit.
 
 The frozen `adapters` and `conformance` directories have no
 `__init__.py`. For `ubuntu-24.04`, the workflow selects `/usr/bin/python3`;
@@ -73,7 +73,19 @@ file resolves to its declared path under that root before it runs the checker.
 packages therefore cannot replace the bound project modules.
 
 The workflow checks out its own implementation revision separately from the
-frozen source. It runs the behavioral harness, then the checker directly under
+frozen source. Before running its tests, the harness compares its script bytes
+with the harness blob at the workflow revision (the implementation checkout's
+`HEAD` for local runs). The runner likewise compares its own script bytes with
+the blob at the implementation commit it records. A staged or unstaged edit
+to the executing script fails this check.
+
+The runner also checks the frozen source tree for `.pyc` files, including
+Git-ignored files, before launching either checker mode. It matches the suffix
+case-insensitively so the check also covers case-insensitive filesystems. For
+a reused checkout, remove those caches or supply a fresh checkout. Disabling bytecode writes
+alone still allows CPython to read an existing cache.
+
+The workflow runs the behavioral harness, then the checker directly under
 normal and optimized Python, using external disposable storage with bytecode
 writes disabled. The result records both exits, source cleanliness before and
 after execution, the selected executable's resolved path and SHA-256, runner
@@ -136,7 +148,7 @@ Qualification requires fresh hosted runs and whole-increment review of this
 runner and workflow bound to that source; source validation does not supply
 those downstream results.
 
-The maintained [genesis validation procedure](https://github.com/nisavid/sacrysty/blob/d8d18a0a980b129c51ff6604979ec9b9beb4ac97/docs/agents/genesis-validation.md)
+The maintained [genesis validation procedure](../../docs/agents/genesis-validation.md)
 owns full source validation. This qualification runner invokes only the direct
 synthetic custody checker against its separately frozen input set. The checker
 uses the native C compiler to build a disposable environment-observation

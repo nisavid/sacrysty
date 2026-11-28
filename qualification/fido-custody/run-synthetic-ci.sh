@@ -92,17 +92,29 @@ except IsADirectoryError:
 PY
 }
 
-verify_digest() {
-  local relative_path=$1
-  local expected_digest=$2
-  local observed_digest
+verify_source_digests() {
+  "$python_executable" -I -S -B - "$source_root" <<'PYTHON'
+import hashlib
+import json
+import pathlib
+import sys
 
-  observed_digest=$(hash_file "$source_root/$relative_path")
-  if [[ $observed_digest != "$expected_digest" ]]; then
-    printf 'source digest mismatch for %s: expected %s, observed %s\n' \
-      "$relative_path" "$expected_digest" "$observed_digest" >&2
-    exit 1
-  fi
+root = pathlib.Path(sys.argv[1])
+expected = {
+    "adapters/fido-custody-v1.md": "3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c",
+    "adapters/fido_custody.py": "93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7",
+    "conformance/check-fido-custody.py": "a9ce7095256967ad26ca8da54684728b51a3e92a5569b43d0ff6f404dc5ee767",
+    "conformance/test_support.py": "53f8a6c30422031342ed47215ac5d9b91c0f1ab8d55defc306fdeb28e3cd1692",
+    "sacrysty_runtime/__init__.py": "9a544524cda604a26f6451e1f81c14450d6e027487c5b6ee02401dfd24b8acf0",
+    "sacrysty_runtime/process_groups.py": "024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662",
+    "sacrysty_runtime/strict_json.py": "6ac33fd9ea97c03b5a0dcb24a62cab599dc6fbf58703f343f96c48e3d526d79e",
+}
+for path, digest in expected.items():
+    observed = hashlib.sha256((root / path).read_bytes()).hexdigest()
+    if observed != digest:
+        sys.exit(f"source digest mismatch for {path}: expected {digest}, observed {observed}")
+print(json.dumps(expected))
+PYTHON
 }
 
 select_native_cpython() {
@@ -162,7 +174,7 @@ main() {
   fi
 
   local prerequisite
-  for prerequisite in git mkdir od realpath tr uname; do
+  for prerequisite in cmp find git mkdir od realpath tr uname; do
     if ! command -v "$prerequisite" >/dev/null; then
       printf 'required command is unavailable: %s\n' "$prerequisite" >&2
       return 2
@@ -230,20 +242,13 @@ main() {
     exit 1
   fi
 
-  verify_digest adapters/fido-custody-v1.md \
-    3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c
-  verify_digest adapters/fido_custody.py \
-    93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7
-  verify_digest conformance/check-fido-custody.py \
-    a9ce7095256967ad26ca8da54684728b51a3e92a5569b43d0ff6f404dc5ee767
-  verify_digest conformance/test_support.py \
-    53f8a6c30422031342ed47215ac5d9b91c0f1ab8d55defc306fdeb28e3cd1692
-  verify_digest sacrysty_runtime/__init__.py \
-    9a544524cda604a26f6451e1f81c14450d6e027487c5b6ee02401dfd24b8acf0
-  verify_digest sacrysty_runtime/process_groups.py \
-    024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662
-  verify_digest sacrysty_runtime/strict_json.py \
-    6ac33fd9ea97c03b5a0dcb24a62cab599dc6fbf58703f343f96c48e3d526d79e
+  local verified_source_digests bytecode_files
+  verified_source_digests=$(verify_source_digests)
+  bytecode_files=$(cd "$source_root" && find -L . -path './.git' -prune -o -iname '*.pyc' -type f -print)
+  if [[ -n $bytecode_files ]]; then
+    printf 'source checkout contains Python bytecode: %s\n' "$bytecode_files" >&2
+    return 1
+  fi
 
   source_status_before=$(git -C "$source_root" status --porcelain=v1 --untracked-files=all)
   if [[ -n $source_status_before ]]; then
@@ -275,6 +280,12 @@ main() {
   fi
 
   implementation_revision=$(git -C "$implementation_root" rev-parse --verify "HEAD^{commit}")
+  local runner_path=qualification/fido-custody/run-synthetic-ci.sh
+  if ! git -C "$implementation_root" cat-file blob "$implementation_revision:$runner_path" |
+    cmp -s - "$script_path"; then
+    printf 'implementation blob mismatch: %s\n' "$runner_path" >&2
+    return 1
+  fi
   workflow_file="$implementation_root/.github/workflows/fido-custody-qualification.yml"
   if [[ ! -f $workflow_file ]]; then
     printf 'workflow file is unavailable in the implementation checkout\n' >&2
@@ -322,7 +333,8 @@ main() {
     "$optimized_exit" \
     "$clean_after" \
     "$python_executable" \
-    "$preparation_digest" <<'PY'
+    "$preparation_digest" \
+    "$verified_source_digests" <<'PY'
 import hashlib
 import json
 import os
@@ -345,6 +357,7 @@ import tempfile
     clean_after,
     python_executable,
     preparation_digest,
+    verified_source_digests,
 ) = sys.argv[1:]
 
 selected_executable = pathlib.Path(python_executable)
@@ -375,15 +388,7 @@ record = {
         "revision": source_revision,
         "clean_before": True,
         "clean_after": clean_after,
-        "sha256": {
-            "adapters/fido-custody-v1.md": "3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c",
-            "adapters/fido_custody.py": "93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7",
-            "conformance/check-fido-custody.py": "a9ce7095256967ad26ca8da54684728b51a3e92a5569b43d0ff6f404dc5ee767",
-            "conformance/test_support.py": "53f8a6c30422031342ed47215ac5d9b91c0f1ab8d55defc306fdeb28e3cd1692",
-            "sacrysty_runtime/__init__.py": "9a544524cda604a26f6451e1f81c14450d6e027487c5b6ee02401dfd24b8acf0",
-            "sacrysty_runtime/process_groups.py": "024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662",
-            "sacrysty_runtime/strict_json.py": "6ac33fd9ea97c03b5a0dcb24a62cab599dc6fbf58703f343f96c48e3d526d79e",
-        },
+        "sha256": json.loads(verified_source_digests),
     },
     "preparation_receipts": {
         "file": "qualification/fido-custody/preparation-2026-09-16.md",
