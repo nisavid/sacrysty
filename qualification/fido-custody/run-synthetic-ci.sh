@@ -12,7 +12,8 @@ import types
 
 root = pathlib.Path(sys.argv[1]).resolve()
 checkout = pathlib.Path(sys.argv[2])
-if pathlib.Path(os.environ["TMPDIR"]).is_relative_to(checkout):
+temporary_root = pathlib.Path(os.environ["TMPDIR"])
+if any(path.exists() and path.samefile(checkout) for path in (temporary_root, *temporary_root.parents)):
     raise RuntimeError("TMPDIR must be outside the source checkout")
 sys.path.insert(0, str(root))
 for package_name in ("adapters", "conformance"):
@@ -63,12 +64,20 @@ print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())
 PY
 }
 
-canonicalize_path() {
-  "$python_executable" -I -S -B - "$1" <<'PY'
+external_result_parent() {
+  "$python_executable" -I -S -B - "$1" "$resolved_source_root" <<'PY'
 import pathlib
 import sys
 
-print(pathlib.Path(sys.argv[1]).resolve(strict=False))
+parent = pathlib.Path(sys.argv[1]).resolve()
+checkout = pathlib.Path(sys.argv[2])
+for path in (parent, *parent.parents):
+    try:
+        if path.samefile(checkout):
+            sys.exit("result storage must be outside the synthetic source checkout")
+    except FileNotFoundError:
+        continue
+print(parent)
 PY
 }
 
@@ -237,19 +246,9 @@ main() (
     exit 1
   fi
 
-  prospective_result_parent=$(canonicalize_path "$result_parent")
-  if [[ $prospective_result_parent == "$resolved_source_root" ||
-    $prospective_result_parent == "$resolved_source_root"/* ]]; then
-    printf 'result storage must be outside the synthetic source checkout\n' >&2
-    exit 1
-  fi
-  mkdir -p "$result_parent"
-  resolved_result_parent=$(cd "$result_parent" && pwd -P)
-  if [[ $resolved_result_parent == "$resolved_source_root" ||
-    $resolved_result_parent == "$resolved_source_root"/* ]]; then
-    printf 'result storage must be outside the synthetic source checkout\n' >&2
-    exit 1
-  fi
+  prospective_result_parent=$(external_result_parent "$result_parent")
+  mkdir -p "$prospective_result_parent"
+  resolved_result_parent=$(external_result_parent "$prospective_result_parent")
   resolved_result_file="$resolved_result_parent/$result_name"
   invalidate_result_entry "$resolved_result_file"
 

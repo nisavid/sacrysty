@@ -165,16 +165,24 @@ test_failed_preflight_invalidates_reused_results() {
   fi
 }
 
-test_source_contained_result_request_preserves_source() {
+test_source_contained_storage() {
   local controlled_source="$scratch_directory/contained-result-source"
-  local existing_result="$controlled_source/existing-result.json"
+  local storage_root="$controlled_source"
   local expected_result="$scratch_directory/contained-result-expected"
-  local missing_result="$controlled_source/missing/result.json"
+  local existing_result missing_result
   local output_file="$scratch_directory/contained-result.log"
   local status_before status_after
 
   mkdir "$controlled_source"
   cp -R "$source_root/." "$controlled_source"
+  if [[ $controlled_source -ef $scratch_directory/CONTAINED-RESULT-SOURCE ]]; then
+    storage_root="$scratch_directory/CONTAINED-RESULT-SOURCE"
+  fi
+  test_checker_failure_propagation "$storage_root/adapters" \
+    "TMPDIR must be outside the source checkout" "$controlled_source"
+
+  existing_result="$storage_root/existing-result.json"
+  missing_result="$storage_root/missing/result.json"
   printf '{"outcome":"passed","stale":true}\n' >"$existing_result"
   printf '{"outcome":"passed","stale":true}\n' >"$expected_result"
   status_before=$(git -C "$controlled_source" status --porcelain=v1 --untracked-files=all)
@@ -369,21 +377,22 @@ test_unrelated_bytecode_is_accepted() {
 test_checker_failure_propagation() {
   local output_file="$scratch_directory/checker-failure.log"
   local result_file="$scratch_directory/checker-failure.json"
-  local temporary_root=$1 expected_error=$2
+  local temporary_root=$1 expected_error=$2 checkout=$3
 
   if TMPDIR="$temporary_root" \
-    bash "$runner" "$source_root" "$result_file" "$(uname -m)" "$python_executable" \
+    bash "$runner" "$checkout" "$result_file" "$(uname -m)" "$python_executable" \
     >"$output_file" 2>&1; then
     printf 'expected direct checker failures to fail the qualification run\n' >&2
     return 1
   fi
-  grep -F "RuntimeError: $expected_error" "$output_file" >/dev/null
+  [[ $(grep -Fxc "RuntimeError: $expected_error" "$output_file") == 2 ]]
   "$python_executable" -I -S -B - "$result_file" <<'PY'
 import json
 import pathlib
 import sys
 
 result = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert result["outcome"] == "failed"
 assert result["checks"] == {"normal_exit": 1, "optimized_exit": 1}
 PY
 }
@@ -573,6 +582,7 @@ main() {
   source_revision=$(git -C "$source_root" rev-parse --verify "HEAD^{commit}")
   implementation_revision=$(git -C "$root_directory" rev-parse --verify "HEAD^{commit}")
   scratch_directory=$(mktemp -d "$TEST_TMPDIR/fido-qualification-tdd.XXXXXX")
+  scratch_directory=$(realpath -- "$scratch_directory")
   trap 'rm -rf -- "$scratch_directory"' EXIT
 
   local script state variant
@@ -593,11 +603,10 @@ main() {
   test_unrelated_bytecode_is_accepted linked-environment
   test_ambient_python_packages_are_excluded
   test_failed_preflight_invalidates_reused_results
-  test_source_contained_result_request_preserves_source
+  test_source_contained_storage
   test_result_links_do_not_mutate_source
   test_source_identity_rejection
-  test_checker_failure_propagation "$scratch_directory/missing" "TMPDIR is unavailable"
-  test_checker_failure_propagation "$source_root" "TMPDIR must be outside the source checkout"
+  test_checker_failure_propagation "$scratch_directory/missing" "TMPDIR is unavailable" "$source_root"
   test_imported_dependency_digest_rejection
   test_successful_candidate_run_records_observations
   printf 'fido custody qualification runner tests passed\n'

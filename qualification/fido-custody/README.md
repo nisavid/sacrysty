@@ -87,11 +87,15 @@ checker derives the root it passes to its cancellation callers from its own
 file in that export. Ignored modules, package initializers, linked caches,
 and build or tool caches in the supplied checkout can stay in place. The
 temporary-storage and cleanliness checks still apply to the original checkout.
+Both modes reject a temporary directory when it or an existing ancestor
+identifies the checkout, including through a different case spelling.
 The runner removes the export when it exits.
 
-The workflow runs the behavioral harness, then the checker directly under
-normal and optimized Python, using external disposable storage with bytecode
-writes disabled. The result records both exits, source cleanliness before and
+The workflow runs the behavioral harness with a writable `TEST_TMPDIR`
+relative to the job's temporary directory. The harness resolves its scratch
+directory before entering any fixture checkout. The workflow then runs the
+checker under normal and optimized Python, using external disposable storage
+with bytecode writes disabled. The result records both exits, source cleanliness before and
 after execution, the selected executable's resolved path and SHA-256, runner
 and Python facts, and the workflow and source identities.
 
@@ -108,10 +112,10 @@ and copies it to the job summary, including `checks.normal_exit` and
 ## Result destination behavior
 
 A well-formed invocation with available prerequisites and an existing source
-directory canonicalizes the prospective result parent before creating it. A
-parent within the source checkout is rejected without creating, deleting, or
-changing a source path. After the parent is created, the runner canonicalizes
-and checks it again.
+directory resolves the result parent and compares it and its existing
+ancestors with the checkout by filesystem identity. A parent inside the
+checkout is rejected before any directory is created or existing result is
+replaced. After creating the parent, the runner checks its location again.
 
 Once that validation succeeds, the runner unlinks any existing non-directory
 entry at the result path before source identity, digest, cleanliness,
