@@ -88,9 +88,14 @@ if case == "ordered-descendant":
         "    f'{os.getpid()} {os.getpgid(0)} {parent} {os.getpgid(parent)}\\n',\n"
         "    encoding='ascii',\n"
         ")\n"
+        "deadline = time.monotonic() + 4.0\n"
+        "outcome = 'alive\\n'\n"
         "while not release.is_file():\n"
+        "    if time.monotonic() >= deadline:\n"
+        "        outcome = 'deadline\\n'\n"
+        "        break\n"
         "    time.sleep(0.01)\n"
-        "survived.write_text('alive\\n', encoding='ascii')\n"
+        "survived.write_text(outcome, encoding='ascii')\n"
     )
     subprocess.Popen([sys.executable, "-c", child])
     deadline = time.monotonic() + 1.0
@@ -631,25 +636,32 @@ def check_ordered_descendant_cleanup(
     for marker in (readiness, release, survived):
         marker.unlink(missing_ok=True)
 
-    expect_failure(
-        OneShotCustodyAdapter(
-            command,
-            timeout_seconds=1.5,
-            environment=environment,
-        ),
-        request_for("ordered-descendant"),
-        "worker timeout",
-    )
-    _child_pid, child_group, worker_pid, worker_group = (
-        read_ordered_descendant_readiness(readiness)
-    )
-    require(
-        child_group == worker_group == worker_pid,
-        "ordered descendant did not share the worker process group",
-    )
+    try:
+        expect_failure(
+            OneShotCustodyAdapter(
+                command,
+                timeout_seconds=1.5,
+                environment=environment,
+            ),
+            request_for("ordered-descendant"),
+            "worker timeout",
+        )
+        _child_pid, child_group, worker_pid, worker_group = (
+            read_ordered_descendant_readiness(readiness)
+        )
+        require(
+            child_group == worker_group == worker_pid,
+            "ordered descendant did not share the worker process group",
+        )
 
-    group_survived = process_group_exists(child_group)
-    release.write_text("release\n", encoding="ascii")
+        group_survived = process_group_exists(child_group)
+        release.write_text("release\n", encoding="ascii")
+    except BaseException:
+        try:
+            release.write_text("release\n", encoding="ascii")
+        except OSError:
+            pass
+        raise
     if group_survived:
         deadline = time.monotonic() + 2.0
         while not survived.is_file() and time.monotonic() < deadline:
