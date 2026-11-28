@@ -41,9 +41,10 @@ that revision and verifies the following files before execution:
 - `sacrysty_runtime/process_groups.py`
 - `sacrysty_runtime/strict_json.py`
 
-Pass a fresh checkout of the frozen revision to the runner and harness. Both
-report a missing or inaccessible source directory or an unresolved source
-`HEAD` and direct the caller to use a fresh checkout of the pinned revision.
+Pass the worktree root of a fresh checkout of the frozen revision to the
+runner and harness. Both reject a subdirectory, even when Git can resolve the
+parent checkout's `HEAD`. For source refusals, the harness reports the reason
+and the instruction to use a fresh checkout of the pinned revision.
 
 Before either checker mode starts, the runner compares the source revision,
 index, and files on disk with the pin. Each source refusal gives the reason

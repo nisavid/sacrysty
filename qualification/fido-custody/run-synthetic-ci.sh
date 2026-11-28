@@ -126,6 +126,10 @@ read_source_revision() {
     printf 'cannot resolve source checkout HEAD\n' >&2
     return 1
   fi
+  if [[ $(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null) != "$source_root" ]]; then
+    printf 'source directory must be the Git worktree root\n' >&2
+    return 1
+  fi
   if [[ $revision != "$expected_source_revision" ]]; then
     printf 'source revision mismatch: expected %s, observed %s\n' "$expected_source_revision" "$revision" >&2
     return 1

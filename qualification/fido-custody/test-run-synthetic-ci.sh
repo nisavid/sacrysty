@@ -194,8 +194,9 @@ test_source_contained_result_request_preserves_source() {
 }
 
 test_source_identity_rejection() {
-  assert_source_refusal "$runner" "$root_directory" \
-    "source revision mismatch: expected $source_revision, observed $implementation_revision"
+  local reason="source revision mismatch: expected $source_revision, observed $implementation_revision"
+  assert_source_refusal "$runner" "$root_directory" "$reason"
+  assert_harness_source_refusal "$root_directory" "$reason"
 }
 
 test_implementation_blob_check() {
@@ -243,7 +244,10 @@ test_implementation_blob_check() {
     printf 'expected %s (%s) to stop before running checks\n' "$name" "$state" >&2
     return 1
   fi
-  grep -F "$expected_message" "$output_file" >/dev/null
+  if ! grep -F "$expected_message" "$output_file" >/dev/null; then
+    cat "$output_file" >&2
+    return 1
+  fi
   [[ ! -e $result_file ]]
 }
 
@@ -267,12 +271,19 @@ assert_source_refusal() {
 assert_harness_source_refusal() {
   local checkout=$1 reason=$2
   local output="$scratch_directory/harness-refusal.log"
-  if TEST_TMPDIR="$scratch_directory" bash "$root_directory/qualification/fido-custody/test-run-synthetic-ci.sh" \
+  if TEST_TMPDIR="${3:-$scratch_directory}" bash "$root_directory/qualification/fido-custody/test-run-synthetic-ci.sh" \
     "$checkout" "$python_executable" >"$output" 2>&1; then
     printf 'harness accepted source despite %s\n' "$reason" >&2
     return 1
   fi
   printf '%s. Use a fresh checkout of the pinned revision.\n' "$reason" | cmp - "$output"
+}
+
+test_nested_source_is_rejected() {
+  local checkout="$source_root/docs" reason='source directory must be the Git worktree root'
+  assert_source_refusal "$runner" "$checkout" "$reason"
+  # The harness must reject this itself, before creating scratch storage for its runner fixtures.
+  assert_harness_source_refusal "$checkout" "$reason" "$scratch_directory/missing"
 }
 
 test_source_lookup_failures() {
@@ -350,6 +361,7 @@ test_source_checkout_change_is_rejected() {
       "$python_executable" -I -S -B -m py_compile "$checkout/adapters/fido_custody.py"
       git -C "$checkout" check-ignore -q -- "$entry/"
       reason="unexpected source checkout entry: $entry"
+      assert_harness_source_refusal "$checkout" "$reason"
       ;;
     shadow)
       entry=adapters/fido_custody
@@ -706,6 +718,8 @@ main() {
     source_error='cannot resolve source directory'
   elif ! source_revision=$(git --no-replace-objects -C "$source_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null); then
     source_error='cannot resolve source checkout HEAD'
+  elif [[ $(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null) != "$source_root" ]]; then
+    source_error='source directory must be the Git worktree root'
   fi
   if [[ -n $source_error ]]; then
     printf '%s. Use a fresh checkout of the pinned revision.\n' "$source_error" >&2
@@ -728,6 +742,7 @@ main() {
   for kind in missing file inaccessible nonrepo; do
     test_source_lookup_failures "$kind"
   done
+  test_nested_source_is_rejected
   for kind in index tree; do
     test_git_comparison_failure "$kind"
   done
