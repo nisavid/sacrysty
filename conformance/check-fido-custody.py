@@ -654,7 +654,12 @@ def check_ordered_descendant_cleanup(
             "ordered descendant did not share the worker process group",
         )
 
-        group_survived = process_group_exists(child_group)
+        try:
+            os.killpg(child_group, 0)
+        except ProcessLookupError:
+            group_present = False
+        else:
+            group_present = True
         release.write_text("release\n", encoding="ascii")
     except BaseException:
         try:
@@ -662,22 +667,33 @@ def check_ordered_descendant_cleanup(
         except OSError:
             pass
         raise
-    if group_survived:
+    if group_present:
         deadline = time.monotonic() + 2.0
         while not survived.is_file() and time.monotonic() < deadline:
             time.sleep(0.01)
         wait_for_process_group_exit(child_group, timeout_seconds=2.0)
-        require(
-            survived.is_file(),
-            "ordered descendant survived cleanup but did not observe its release",
-        )
-        raise OrderedDescendantSurvived(
-            "ordered descendant survived process-group cleanup"
-        )
 
-    require(
-        not survived.exists(),
-        "ordered descendant produced a post-cleanup survival marker",
+    try:
+        outcome = survived.read_bytes()
+    except FileNotFoundError as exc:
+        if group_present:
+            raise AssertionError(
+                "ordered descendant did not publish an outcome marker"
+            ) from exc
+        return
+
+    if outcome not in (b"alive\n", b"deadline\n"):
+        raise AssertionError("ordered descendant outcome marker is malformed")
+    if group_present:
+        raise OrderedDescendantSurvived(
+            "worker process group was present after adapter return"
+        )
+    if outcome == b"alive\n":
+        raise OrderedDescendantSurvived(
+            "ordered descendant observed release after adapter return"
+        )
+    raise AssertionError(
+        "ordered descendant did not observe release before the 4.0-second watchdog expired"
     )
 
 
