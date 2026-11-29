@@ -82,7 +82,7 @@ the subsequent Cargo commands do not. There are no dependencies to vendor.
 When dependencies are introduced, commit their lockfile entries and vendored
 sources with the corresponding Cargo source configuration.
 
-The [native build workflow](.github/workflows/rust-build.yml) checks both target
+The [native build job](.github/workflows/codeql.yml) checks both target
 architectures and records the actual compiler, OS, and native toolchain versions.
 The empty test harness runs zero behavioral tests. These checks prove buildability
 and repository policy, not minimum-OS support, a protocol, release, custody path,
