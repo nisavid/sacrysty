@@ -488,7 +488,7 @@ print(observed)
 PY
 )
   git -C "$checkout" -c user.name=Fixture -c user.email=fixture@example.invalid \
-    -c commit.gpgSign=false commit --quiet -m 'test: substitute an incorrect expected digest' -- "$runner_path"
+    -c commit.gpgSign=false -c core.hooksPath=/dev/null commit --quiet -m 'test: substitute an incorrect expected digest' -- "$runner_path"
   fixture_revision=$(git -C "$checkout" rev-parse HEAD)
   SACRYSTY_WORKFLOW_SHA="$fixture_revision" assert_source_refusal "$checkout/$runner_path" "$source_root" \
     "source digest mismatch for $input: expected $expected, observed $observed"
