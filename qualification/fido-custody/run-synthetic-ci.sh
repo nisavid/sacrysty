@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly expected_source_revision=d8d18a0a980b129c51ff6604979ec9b9beb4ac97
+readonly expected_source_revision=c57e967c4201de26cc35b06ae2ac129b44029158
 readonly checkout_guidance='Use a fresh checkout of the pinned revision.'
 readonly checker_launcher='import importlib
 import importlib.machinery
@@ -148,7 +148,7 @@ root = pathlib.Path(sys.argv[1])
 expected = {
     "adapters/fido-custody-v1.md": "3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c",
     "adapters/fido_custody.py": "93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7",
-    "conformance/check-fido-custody.py": "a9ce7095256967ad26ca8da54684728b51a3e92a5569b43d0ff6f404dc5ee767",
+    "conformance/check-fido-custody.py": "b5245ecc0109cc7b9021ea59d06be07e9b7ef443bdf4a73837c84e17fa91c9d0",
     "conformance/test_support.py": "53f8a6c30422031342ed47215ac5d9b91c0f1ab8d55defc306fdeb28e3cd1692",
     "sacrysty_runtime/__init__.py": "9a544524cda604a26f6451e1f81c14450d6e027487c5b6ee02401dfd24b8acf0",
     "sacrysty_runtime/process_groups.py": "024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662",
