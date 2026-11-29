@@ -2,6 +2,7 @@
 set -euo pipefail
 
 readonly expected_source_revision=d8d18a0a980b129c51ff6604979ec9b9beb4ac97
+readonly checkout_guidance='Use a fresh checkout of the pinned revision.'
 readonly checker_launcher='import importlib
 import importlib.machinery
 import pathlib
@@ -92,17 +93,142 @@ except IsADirectoryError:
 PY
 }
 
-verify_digest() {
-  local relative_path=$1
-  local expected_digest=$2
-  local observed_digest
-
-  observed_digest=$(hash_file "$source_root/$relative_path")
-  if [[ $observed_digest != "$expected_digest" ]]; then
-    printf 'source digest mismatch for %s: expected %s, observed %s\n' \
-      "$relative_path" "$expected_digest" "$observed_digest" >&2
-    exit 1
+# Source checks return a value on stdout or a reason on stderr. Add the recovery
+# instruction here so a new failure in any check gets the same guidance.
+check_source() {
+  local reason status
+  # Forward the value to the caller on fd 3 and capture only the diagnostic.
+  if reason=$("$@" 2>&1 >&3); then
+    if [[ -n $reason ]]; then
+      printf '%s\n' "$reason" >&2
+    fi
+  else
+    status=$?
+    printf '%s. %s\n' "${reason:-source checkout verification failed}" "$checkout_guidance" >&2
+    return "$status"
   fi
+} 3>&1
+
+resolve_source_directory() {
+  if [[ ! -d $1 ]]; then
+    printf 'source root must name an existing directory\n' >&2
+    return 2
+  fi
+  if ! (CDPATH='' cd -- "$1" && pwd -P) 2>/dev/null; then
+    printf 'cannot resolve source directory\n' >&2
+    return 2
+  fi
+}
+
+read_source_revision() {
+  local revision
+  if ! revision=$(git --no-replace-objects -C "$source_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null); then
+    printf 'cannot resolve source checkout HEAD\n' >&2
+    return 1
+  fi
+  if [[ $(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null) != "$source_root" ]]; then
+    printf 'source directory must be the Git worktree root\n' >&2
+    return 1
+  fi
+  if [[ $revision != "$expected_source_revision" ]]; then
+    printf 'source revision mismatch: expected %s, observed %s\n' "$expected_source_revision" "$revision" >&2
+    return 1
+  fi
+  printf '%s\n' "$revision"
+}
+
+verify_source_digests() {
+  "$python_executable" -I -S -B - "$source_root" <<'PY'
+import hashlib
+import json
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+expected = {
+    "adapters/fido-custody-v1.md": "3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c",
+    "adapters/fido_custody.py": "93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7",
+    "conformance/check-fido-custody.py": "a9ce7095256967ad26ca8da54684728b51a3e92a5569b43d0ff6f404dc5ee767",
+    "conformance/test_support.py": "53f8a6c30422031342ed47215ac5d9b91c0f1ab8d55defc306fdeb28e3cd1692",
+    "sacrysty_runtime/__init__.py": "9a544524cda604a26f6451e1f81c14450d6e027487c5b6ee02401dfd24b8acf0",
+    "sacrysty_runtime/process_groups.py": "024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662",
+    "sacrysty_runtime/strict_json.py": "6ac33fd9ea97c03b5a0dcb24a62cab599dc6fbf58703f343f96c48e3d526d79e",
+}
+for path, digest in expected.items():
+    try:
+        data = (root / path).read_bytes()
+    except OSError:
+        sys.exit(f"cannot read source checkout entry: {path}")
+    observed = hashlib.sha256(data).hexdigest()
+    if observed != digest:
+        sys.exit(f"source digest mismatch for {path}: expected {digest}, observed {observed}")
+print(json.dumps(expected))
+PY
+}
+
+verify_source_checkout() {
+  # A staged change still makes the checkout dirty even if the files match.
+  git --no-replace-objects -C "$source_root" diff-index --quiet --cached "$expected_source_revision" -- 2>/dev/null || {
+    if [[ $? == 1 ]]; then
+      printf 'source checkout index differs from the pinned commit\n' >&2
+    else
+      printf 'cannot compare source checkout index with the pinned commit\n' >&2
+    fi
+    return 1
+  }
+  "$python_executable" -I -S -B - "$source_root" "$expected_source_revision" <<'PY'
+import hashlib
+import os
+import pathlib
+import stat
+import subprocess
+import sys
+
+root = pathlib.Path(sys.argv[1])
+# Compare the filesystem directly to the pinned tree, independently of the index
+# and ignore rules. The pin contains only directories and regular files.
+try:
+    tree = subprocess.check_output(
+        ["git", "--no-replace-objects", "-C", root, "ls-tree", "--full-tree", "-rtz", sys.argv[2]],
+        stderr=subprocess.DEVNULL,
+    )
+except (OSError, subprocess.CalledProcessError):
+    sys.exit("cannot read pinned source tree")
+expected = {}
+for record in tree.split(b"\0")[:-1]:
+    header, name = record.split(b"\t", 1)
+    mode, _, oid = header.split()
+    expected[os.fsdecode(name)] = (mode, oid)
+
+directories = [root]
+while directories:
+    directory = directories.pop()
+    path = directory
+    try:
+        for path in directory.iterdir():
+            name = str(path.relative_to(root))
+            if name == ".git":
+                continue
+            if name not in expected:
+                sys.exit(f"unexpected source checkout entry: {name}")
+            mode, oid = expected.pop(name)
+            status = path.lstat()
+            if stat.S_ISDIR(status.st_mode) and mode == b"040000":
+                directories.append(path)
+                continue
+            file_mode = b"100755" if status.st_mode & stat.S_IXUSR else b"100644"
+            if not stat.S_ISREG(status.st_mode) or mode != file_mode:
+                sys.exit(f"source checkout mode mismatch: {name}")
+            data = path.read_bytes()
+            blob = b"blob %d\0" % len(data) + data
+            if hashlib.sha1(blob).hexdigest().encode() != oid:
+                sys.exit(f"source digest mismatch for {name}: differs from pinned Git blob")
+    except OSError as error:
+        name = pathlib.Path(error.filename or path).relative_to(root)
+        sys.exit(f"cannot read source checkout entry: {name}")
+if expected:
+    sys.exit(f"missing source checkout entry: {min(expected)}")
+PY
 }
 
 select_native_cpython() {
@@ -162,7 +288,7 @@ main() {
   fi
 
   local prerequisite
-  for prerequisite in git mkdir od realpath tr uname; do
+  for prerequisite in cmp git mkdir od realpath tr uname; do
     if ! command -v "$prerequisite" >/dev/null; then
       printf 'required command is unavailable: %s\n' "$prerequisite" >&2
       return 2
@@ -174,12 +300,12 @@ main() {
   local expected_arch=$3
   local python_executable
   local script_path script_directory implementation_root
-  local observed_source_revision source_status_before observed_arch
+  local observed_source_revision observed_arch
   local implementation_revision workflow_file workflow_file_digest preparation_digest
   local workflow_revision workflow_ref result_parent result_name
   local prospective_result_parent resolved_result_parent resolved_result_file
   local resolved_source_root
-  local normal_exit optimized_exit source_status_after clean_after
+  local normal_exit optimized_exit clean_after
 
   if ! python_executable=$(select_native_cpython "$4"); then
     return 2
@@ -189,11 +315,7 @@ main() {
   script_directory=${script_path%/*}
   implementation_root=$(realpath -- "$script_directory/../..")
 
-  if [[ ! -d $source_root ]]; then
-    printf 'source root must name an existing directory\n' >&2
-    return 2
-  fi
-  resolved_source_root=$(cd "$source_root" && pwd -P)
+  resolved_source_root=$(check_source resolve_source_directory "$source_root")
 
   if [[ $result_file == */* ]]; then
     result_parent=${result_file%/*}
@@ -223,33 +345,10 @@ main() {
   invalidate_result_entry "$resolved_result_file"
 
   source_root=$resolved_source_root
-  observed_source_revision=$(git -C "$source_root" rev-parse --verify "HEAD^{commit}")
-  if [[ $observed_source_revision != "$expected_source_revision" ]]; then
-    printf 'source revision mismatch: expected %s, observed %s\n' \
-      "$expected_source_revision" "$observed_source_revision" >&2
-    exit 1
-  fi
-
-  verify_digest adapters/fido-custody-v1.md \
-    3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c
-  verify_digest adapters/fido_custody.py \
-    93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7
-  verify_digest conformance/check-fido-custody.py \
-    a9ce7095256967ad26ca8da54684728b51a3e92a5569b43d0ff6f404dc5ee767
-  verify_digest conformance/test_support.py \
-    53f8a6c30422031342ed47215ac5d9b91c0f1ab8d55defc306fdeb28e3cd1692
-  verify_digest sacrysty_runtime/__init__.py \
-    9a544524cda604a26f6451e1f81c14450d6e027487c5b6ee02401dfd24b8acf0
-  verify_digest sacrysty_runtime/process_groups.py \
-    024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662
-  verify_digest sacrysty_runtime/strict_json.py \
-    6ac33fd9ea97c03b5a0dcb24a62cab599dc6fbf58703f343f96c48e3d526d79e
-
-  source_status_before=$(git -C "$source_root" status --porcelain=v1 --untracked-files=all)
-  if [[ -n $source_status_before ]]; then
-    printf 'source checkout is not clean before checks\n' >&2
-    exit 1
-  fi
+  observed_source_revision=$(check_source read_source_revision)
+  check_source verify_source_checkout
+  local verified_source_digests
+  verified_source_digests=$(check_source verify_source_digests)
 
   observed_arch=$(uname -m)
   if [[ $observed_arch != "$expected_arch" ]]; then
@@ -275,6 +374,12 @@ main() {
   fi
 
   implementation_revision=$(git -C "$implementation_root" rev-parse --verify "HEAD^{commit}")
+  local runner_path=qualification/fido-custody/run-synthetic-ci.sh
+  if ! git --no-replace-objects -C "$implementation_root" cat-file blob "$implementation_revision:$runner_path" |
+    cmp -s - "$script_path"; then
+    printf 'implementation blob mismatch: %s\n' "$runner_path" >&2
+    return 1
+  fi
   workflow_file="$implementation_root/.github/workflows/fido-custody-qualification.yml"
   if [[ ! -f $workflow_file ]]; then
     printf 'workflow file is unavailable in the implementation checkout\n' >&2
@@ -302,8 +407,7 @@ main() {
   optimized_exit=$?
   set -e
 
-  source_status_after=$(git -C "$source_root" status --porcelain=v1 --untracked-files=all)
-  if [[ -z $source_status_after ]]; then
+  if check_source verify_source_checkout; then
     clean_after=true
   else
     clean_after=false
@@ -322,7 +426,8 @@ main() {
     "$optimized_exit" \
     "$clean_after" \
     "$python_executable" \
-    "$preparation_digest" <<'PY'
+    "$preparation_digest" \
+    "$verified_source_digests" <<'PY'
 import hashlib
 import json
 import os
@@ -345,6 +450,7 @@ import tempfile
     clean_after,
     python_executable,
     preparation_digest,
+    verified_source_digests,
 ) = sys.argv[1:]
 
 selected_executable = pathlib.Path(python_executable)
@@ -375,15 +481,7 @@ record = {
         "revision": source_revision,
         "clean_before": True,
         "clean_after": clean_after,
-        "sha256": {
-            "adapters/fido-custody-v1.md": "3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c",
-            "adapters/fido_custody.py": "93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7",
-            "conformance/check-fido-custody.py": "a9ce7095256967ad26ca8da54684728b51a3e92a5569b43d0ff6f404dc5ee767",
-            "conformance/test_support.py": "53f8a6c30422031342ed47215ac5d9b91c0f1ab8d55defc306fdeb28e3cd1692",
-            "sacrysty_runtime/__init__.py": "9a544524cda604a26f6451e1f81c14450d6e027487c5b6ee02401dfd24b8acf0",
-            "sacrysty_runtime/process_groups.py": "024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662",
-            "sacrysty_runtime/strict_json.py": "6ac33fd9ea97c03b5a0dcb24a62cab599dc6fbf58703f343f96c48e3d526d79e",
-        },
+        "sha256": json.loads(verified_source_digests),
     },
     "preparation_receipts": {
         "file": "qualification/fido-custody/preparation-2026-09-16.md",

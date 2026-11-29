@@ -29,10 +29,9 @@ workflow, source, runtime, exits, and limits that the run actually observed.
 
 ## Current source layer
 
-The current workflow freezes synthetic source revision
-[`d8d18a0a980b129c51ff6604979ec9b9beb4ac97`](https://github.com/nisavid/sacrysty/commit/d8d18a0a980b129c51ff6604979ec9b9beb4ac97).
-The runner verifies the exact bytes of the current direct-FIDO runtime closure
-before execution:
+The frozen synthetic source revision is the `ref` in the qualification
+workflow's frozen-source checkout step. The runner independently requires
+that revision and verifies the following files before execution:
 
 - `adapters/fido_custody.py`
 - `adapters/fido-custody-v1.md`
@@ -42,9 +41,27 @@ before execution:
 - `sacrysty_runtime/process_groups.py`
 - `sacrysty_runtime/strict_json.py`
 
-The expected SHA-256 values live in the runner and are copied into each emitted
-result. They are not repeated here so this entrypoint cannot become a competing
-input manifest.
+Pass the worktree root of a fresh checkout of the frozen revision to the
+runner and harness. Both reject a subdirectory, even when Git can resolve the
+parent checkout's `HEAD`. For source refusals, the harness reports the reason
+and the instruction to use a fresh checkout of the pinned revision.
+
+Before either checker mode starts, the runner compares the source revision,
+index, and files on disk with the pin. Each source refusal gives the reason
+and the fresh-checkout instruction. A failed Git comparison or tree read
+has its own diagnostic. The runner checks each tracked entry's type,
+mode, and bytes and rejects extra entries, including empty directories and
+ignored bytecode caches. Git ignore rules, index flags, and replacement refs
+cannot hide these changes. After both modes finish, the runner checks the
+index and files on disk again. A change at that point produces a failed
+result with `clean_after` set to `false`, even when both checker exits are zero.
+
+The result records the seven SHA-256 entries that passed preflight. The
+harness independently hashes those files and reads the expected revision
+from the source checkout. It exercises the digest comparison for each input
+by changing its expected SHA-256 in a disposable runner checkout. Permission
+fixtures require a user who cannot read a mode-000 file or enter a mode-000
+directory.
 
 The frozen `adapters` and `conformance` directories have no
 `__init__.py`. For `ubuntu-24.04`, the workflow selects `/usr/bin/python3`;
@@ -73,10 +90,19 @@ file resolves to its declared path under that root before it runs the checker.
 packages therefore cannot replace the bound project modules.
 
 The workflow checks out its own implementation revision separately from the
-frozen source. It runs the behavioral harness, then the checker directly under
-normal and optimized Python, using external disposable storage with bytecode
-writes disabled. The result records both exits, source cleanliness before and
-after execution, the selected executable's resolved path and SHA-256, runner
+frozen source. Before running its tests, the harness compares its script bytes
+with the harness blob at the workflow revision (the implementation checkout's
+`HEAD` for local runs). The runner likewise compares its own script bytes with
+the blob at the implementation commit it records. Both comparisons read the
+original Git objects even when the checkout has replacement refs. A staged or
+unstaged edit to the executing script fails this check.
+
+The workflow runs the behavioral harness with a writable `TEST_TMPDIR`
+relative to the job's temporary directory. The harness resolves its scratch
+directory before passing paths to its fixtures. The workflow then runs the
+checker under normal and optimized Python, using external disposable storage
+with bytecode writes disabled. The result records both exits, source cleanliness
+before and after execution, the selected executable's resolved path and SHA-256, runner
 and Python facts, and the workflow and source identities.
 
 In each platform job, `Run candidate-bound direct synthetic checks` prints
@@ -92,10 +118,10 @@ and copies it to the job summary, including `checks.normal_exit` and
 ## Result destination behavior
 
 A well-formed invocation with available prerequisites and an existing source
-directory canonicalizes the prospective result parent before creating it. A
-parent within the source checkout is rejected without creating, deleting, or
-changing a source path. After the parent is created, the runner canonicalizes
-and checks it again.
+directory compares the prospective result parent’s resolved path with the
+checkout path. It rejects a matching path or a child of that path. It then
+creates the parent using the caller’s spelling and repeats the comparison
+using the parent’s physical path before replacing an existing result.
 
 Once that validation succeeds, the runner unlinks any existing non-directory
 entry at the result path before source identity, digest, cleanliness,
@@ -106,10 +132,10 @@ therefore cannot leave an older passing result at a supported reused
 destination. A completed attempt still replaces its result atomically through
 a same-directory temporary file.
 
-Wrong argument counts, unavailable commands, a missing source directory, an
-invalid Python executable selection, an invalid result name, an uncreatable
-result parent, and an existing directory at
-the result path can fail before an old path is invalidated because the runner
+Wrong argument counts, unavailable commands, a missing or inaccessible source
+directory, an invalid Python executable selection, an invalid result name,
+an uncreatable result parent, and an existing directory at the result path
+can fail before an old path is invalidated because the runner
 cannot establish or perform the safe file operation. The hosted workflow does
 not reuse such a path: it binds `RESULT_FILE` to the current job's
 `runner.temp` directory. Direct callers that reuse a destination must satisfy
@@ -136,7 +162,7 @@ Qualification requires fresh hosted runs and whole-increment review of this
 runner and workflow bound to that source; source validation does not supply
 those downstream results.
 
-The maintained [genesis validation procedure](https://github.com/nisavid/sacrysty/blob/d8d18a0a980b129c51ff6604979ec9b9beb4ac97/docs/agents/genesis-validation.md)
+The maintained [genesis validation procedure](../../docs/agents/genesis-validation.md)
 owns full source validation. This qualification runner invokes only the direct
 synthetic custody checker against its separately frozen input set. The checker
 uses the native C compiler to build a disposable environment-observation

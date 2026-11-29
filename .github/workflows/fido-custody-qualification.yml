@@ -74,8 +74,9 @@ jobs:
 
       - name: Exercise candidate-bound runner behavior
         shell: bash
+        working-directory: ${{ runner.temp }}
         env:
-          TEST_TMPDIR: ${{ runner.temp }}/sacrysty-fido-qualification/${{ matrix.id }}/tests
+          TEST_TMPDIR: sacrysty-fido-qualification/${{ matrix.id }}/tests
         run: |
           set -euo pipefail
           mkdir -p "$TEST_TMPDIR"
