@@ -57,7 +57,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: nisavid/sacrysty
-          ref: d8d18a0a980b129c51ff6604979ec9b9beb4ac97
+          ref: c57e967c4201de26cc35b06ae2ac129b44029158
           path: frozen-synthetic-source
           persist-credentials: false
 
