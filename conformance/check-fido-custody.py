@@ -61,7 +61,7 @@ if case == "interrupt":
         "str(os.getpid()) + '\\n', encoding='ascii'); "
         "time.sleep(10)"
     )
-    subprocess.Popen([sys.executable, "-c", child])
+    subprocess.Popen([sys.executable, "-I", "-S", "-B", "-c", child])
     time.sleep(5)
 if case == "oversized-stdout":
     sys.stdout.write("x" * 4096)
@@ -112,7 +112,7 @@ if case in ("ordered-descendant", "redirected-child"):
     )
     stream = subprocess.DEVNULL if case == "redirected-child" else None
     descendant = subprocess.Popen(
-        [sys.executable, "-c", child], stdin=stream, stdout=stream, stderr=stream,
+        [sys.executable, "-I", "-S", "-B", "-c", child], stdin=stream, stdout=stream, stderr=stream,
     )
     expected = f"{descendant.pid} {os.getpgrp()} {os.getpid()} {os.getpid()}\n"
     deadline = time.monotonic() + 1.0
@@ -137,7 +137,7 @@ if case == "cleanup-denied":
         "time.sleep(2)"
     )
     subprocess.Popen(
-        [sys.executable, "-c", child],
+        [sys.executable, "-I", "-S", "-B", "-c", child],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -460,7 +460,7 @@ class ReadinessMarkerProbe:
 def check_pid_marker_readiness(directory: pathlib.Path) -> None:
     marker = directory / "readiness-producer-pid"
     producer = subprocess.Popen(
-        [sys.executable, "-B", "-c", PID_MARKER_PRODUCER, str(marker)],
+        [sys.executable, "-I", "-S", "-B", "-c", PID_MARKER_PRODUCER, str(marker)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
