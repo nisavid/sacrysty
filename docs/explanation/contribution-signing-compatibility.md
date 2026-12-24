@@ -54,4 +54,4 @@ authenticity, reviewer approval, or release authority.
 Source checks and installed invocation links prove neither downstream consumer
 application nor hosted qualification or effective activation. Keep those gates
 and final source review/approval separate, bound to their actual revisions and
-observations as required by [ADR 0007](../adr/0007-contribution-signing.md).
+observations as required by [ADR 0006](../adr/0006-contribution-signing.md).

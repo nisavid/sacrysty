@@ -9,7 +9,7 @@ DOCUMENT_PATHS = (
     "CONTRIBUTING.md",
     "docs/agents/genesis-validation.md",
     "docs/agents/commit-signing.md",
-    "docs/adr/0007-contribution-signing.md",
+    "docs/adr/0006-contribution-signing.md",
     "docs/explanation/contribution-signing-threats.md",
     "docs/explanation/contribution-signing-compatibility.md",
 )
@@ -19,21 +19,21 @@ REQUIRED_LINKS = {
     "CONTRIBUTING.md": ("docs/agents/commit-signing.md",),
     "docs/agents/genesis-validation.md": ("commit-signing.md",),
     "docs/agents/commit-signing.md": (
-        "../adr/0007-contribution-signing.md",
+        "../adr/0006-contribution-signing.md",
         "../explanation/contribution-signing-threats.md",
         "../explanation/contribution-signing-compatibility.md",
         "dco-provisioning.md",
     ),
-    "docs/adr/0007-contribution-signing.md": (
+    "docs/adr/0006-contribution-signing.md": (
         "../agents/commit-signing.md",
         "../explanation/contribution-signing-threats.md",
         "../explanation/contribution-signing-compatibility.md",
     ),
     "docs/explanation/contribution-signing-threats.md": (
-        "../agents/commit-signing.md", "../adr/0007-contribution-signing.md",
+        "../agents/commit-signing.md", "../adr/0006-contribution-signing.md",
     ),
     "docs/explanation/contribution-signing-compatibility.md": (
-        "../agents/commit-signing.md", "../adr/0007-contribution-signing.md",
+        "../agents/commit-signing.md", "../adr/0006-contribution-signing.md",
     ),
 }
 

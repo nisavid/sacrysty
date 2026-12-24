@@ -30,8 +30,8 @@ class ContributionDocumentaryTests(unittest.TestCase):
 
     def test_source_candidate_cannot_claim_activation(self) -> None:
         documents = dict(FIXTURE)
-        documents["docs/adr/0007-contribution-signing.md"] = documents[
-            "docs/adr/0007-contribution-signing.md"
+        documents["docs/adr/0006-contribution-signing.md"] = documents[
+            "docs/adr/0006-contribution-signing.md"
         ].replace(
             "Source status: candidate; final source approval and activation pending.",
             "Source status: approved; enforcement activated.",

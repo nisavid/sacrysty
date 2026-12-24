@@ -1,4 +1,4 @@
-# ADR 0007: Require prospective GitHub commit-signature acceptance
+# ADR 0006: Require prospective GitHub commit-signature acceptance
 
 ## Status
 

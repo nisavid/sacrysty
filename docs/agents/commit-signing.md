@@ -8,7 +8,7 @@ record that revision before dependent work.
 Source status: candidate; final source approval and activation pending.
 
 The owner accepted the policy design recorded by
-[ADR 0007](../adr/0007-contribution-signing.md). This source candidate proposes
+[ADR 0006](../adr/0006-contribution-signing.md). This source candidate proposes
 its maintained procedure. Neither reading it nor passing its documentary
 checks authorizes signing, hosted operations, settings changes, or activation.
 Obtain the authority for the actual next increment before execution.

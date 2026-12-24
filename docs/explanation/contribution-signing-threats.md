@@ -10,7 +10,7 @@ Source status: candidate; final source approval and activation pending.
 ## Assets, actors, and controls
 
 The protected asset is the prospective contribution record for main under
-[ADR 0007](../adr/0007-contribution-signing.md). Local humans, GitHub web
+[ADR 0006](../adr/0006-contribution-signing.md). Local humans, GitHub web
 edits/squash, GitHub Actions Dependabot, and later-qualified Cargo Dependabot
 are the selected routes. Their exact creation/update operations need evidence
 under the reviewed configuration. A contributor supplies commits and attributed
