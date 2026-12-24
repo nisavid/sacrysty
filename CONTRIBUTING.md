@@ -37,7 +37,12 @@ explicit about what their evidence proves.
    commits. Amend or recreate your own unsigned commit and sign it off. Do not
    sign off another contributor's work unless the DCO truthfully permits you to
    submit it. A maintainer's signed follow-up certifies only that follow-up.
-6. Run `./scripts/check-repository.sh`, `git diff --check`, and every focused
+6. Read [the contribution-signing candidate](docs/agents/commit-signing.md)
+   before publishing local commits, selecting a merge method, correcting bot
+   PRs, or enabling a writer. It records the accepted prospective signing
+   design; final source approval, route qualification, and activation remain
+   separate. DCO signoff above remains its own obligation.
+7. Run `./scripts/check-repository.sh`, `git diff --check`, and every focused
    test or conformance suite for the changed surface.
 
 If Cocogitto is installed, `cog install-hook --all` installs the checked-in

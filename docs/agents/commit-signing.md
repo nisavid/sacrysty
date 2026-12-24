@@ -1,0 +1,139 @@
+# Prepare and consume contribution-signing evidence
+
+Use this procedure before local checkpoint/publication, merge selection,
+bot-PR corrections, genesis signing-decision consumption, or enabling a new
+writer in `nisavid/sacrysty`. Load the procedure at the reviewed revision and
+record that revision before dependent work.
+
+Source status: candidate; final source approval and activation pending.
+
+The owner accepted the policy design recorded by
+[ADR 0007](../adr/0007-contribution-signing.md). This source candidate proposes
+its maintained procedure. Neither reading it nor passing its documentary
+checks authorizes signing, hosted operations, settings changes, or activation.
+Obtain the authority for the actual next increment before execution.
+
+## Guarantee
+
+Starting at a separately recorded activation boundary, future updates to
+`refs/heads/main` require GitHub signature acceptance for the PR commits GitHub
+evaluates and the resulting main commit. GitHub can evaluate introduced PR-head
+commits even when squash does not retain them as main ancestors. An unsigned
+evaluated PR commit can block an otherwise platform-signable squash.
+
+Preserve published main and retained bot history. Feature-branch storage,
+pre-activation history, tags, releases, and unreachable commits are outside the
+guarantee. This decision applies only to `nisavid/sacrysty`.
+
+The selected guarantee uses GitHub's documented semantics: the vigilant-mode
+case permitting Partially verified commits, and persistent verification records
+that can survive later key expiry or revocation. A platform verdict does not
+establish every attributed author's consent, current key validity, independent
+contributor authenticity, reviewer approval, or release authority. API
+`verification` metadata is GitHub's verdict, not an independent verifier result.
+See [signed-commit rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-signed-commits)
+and [verification semantics](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification).
+
+Keep DCO signoff as its separate licensing attestation under
+[the DCO procedure](dco-provisioning.md). A signoff does not satisfy signing;
+a signature does not satisfy DCO. Preserve the settled DCO automated exemptions
+and existing PR, check, linear-history, and review-thread controls. Source-policy
+review and explicit maintainer approval remain separate. This procedure does
+not claim that the hosted configuration requires a positive approving-review
+count or that approval events occurred.
+
+## Writer routes
+
+| Route | Required contribution behavior | Qualification boundary |
+| --- | --- | --- |
+| Local humans | GPG, SSH, or S/MIME when GitHub accepts each evaluated commit; truthful DCO signoff remains required. | Exercise the method relied on at activation, its evaluated PR history, required checks, and verified squash. Unexercised methods have no repository-specific qualification claim. |
+| GitHub web edits and squash | GitHub-signed web commits and Squash and merge. | Exercise a representative web-edit PR and its squash under the reviewed configuration. Web-flow attribution alone does not identify a UI gesture or human approval. |
+| Dependabot GitHub Actions | Accepted evaluated commits for the exact creation and update operations relied on, with DCO unchanged. | Use a real bot PR and the relied-on refresh/conflict-rebase operations, required checks, and verified squash. Historical valid metadata is an input, not complete route qualification. |
+| Dependabot Cargo | Keep the configured route unqualified until its first real PR qualifies before merge. | An idle route does not block activation. Withhold its compatibility claim; do not fabricate an update for evidence. |
+
+Admit no additional writer in this increment. A later named writer needs its
+own reviewed creation/update route, actor, operation, controls, and availability
+evidence. GitHub's signed-commit rule does not enforce a named-writer allowlist.
+Generic Bot/App signing documentation does not qualify an arbitrary bot client.
+
+Future main updates use squash only. Before enforcement, disable GitHub web
+Rebase and merge and retain disabled merge commits in both applicable
+repository and PR-rule settings. GitHub web rebase rewrites commits without
+signing them on the contributor's behalf. Dependabot conflict rebase is a
+different operation and needs its own evidence. Human-added commits can change
+Dependabot update behavior. Reading this procedure supplies no overwrite,
+skip-string, forced-rebase, or history-rewrite authority. See
+[merge methods](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/about-merge-methods-on-github)
+and [Dependabot updates](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/manage-your-dependency-security/manage-dependabot-prs).
+
+## Qualification and activation
+
+Work in ordered increments; complete and retain each gate before dependent
+execution. Source preparation uses value-free material and no new dependencies.
+
+1. Freeze the complete source candidate: this procedure, ADR, consumer links,
+   [threat rationale](../explanation/contribution-signing-threats.md),
+   [compatibility analysis](../explanation/contribution-signing-compatibility.md),
+   and documentary conformance. Run the repository and whitespace checks and
+   owning non-hosted source checks after inspecting effects. Obtain independent
+   source-policy and affected threat review and explicit maintainer approval
+   on the same final revision. A source pass proves only that source layer.
+2. Obtain a bounded grant for actual hosted resources, actors, settings,
+   disposable commits, and signing operations. Preserve staging-to-target
+   transfer limits. Constructed bot responses cannot replace real Dependabot
+   evidence; documentation does not show that vigilant-mode or persistent-record
+   cases were executed.
+3. Qualify the local method, web-edit/squash route, and actual GitHub Actions
+   Dependabot operations relied on at activation. Retain accepted evaluated PR
+   commits, required checks, and the verified squash result. Show rejection of
+   an unsigned evaluated PR commit despite an otherwise platform-signable
+   squash. Cargo qualifies on its first real PR before merge.
+4. Record a disposition for every pending PR: finish under current controls
+   if otherwise ready, wait with activation deferred, or close without merge.
+   This source selects no current PR disposition. Preserve published history
+   and retained bot commits; the migration performs no automatic rewrite.
+5. Read back existing target controls, freeze the intended signed-commit and
+   squash-only changes alongside retained protections, and obtain separate
+   activation authority. Apply only those authorized changes, record the
+   activation boundary, and retain effective target readback for main, signed
+   commits, both merge-method settings, no bypass actors, DCO, and the existing
+   PR/check/linear-history/review-thread controls. A staging pass is not target
+   activation. Bind target-route observations to that effective configuration.
+
+After activation, rejected commits wait. Keep no standing bypass. A route that
+cannot satisfy the accepted requirement pauses along with its claim. An
+emergency exception needs a separate explicit decision naming actor, trigger,
+scope, review, and effect on the guarantee; affected commits do not satisfy the
+unqualified guarantee. An API, App, or queue route remains outside supported
+routes until separately qualified.
+
+## Consumer evidence
+
+Local checkpoint/publication loads destination contribution rules and this
+procedure before producing commits. Merge selection loads it before choosing a
+method. Bot-PR corrections load it before changing contributions. Genesis
+loads it before recording the signing decision as settled. Future writer
+enablement loads it before admitting a route. The standing
+`checkpointing-and-publishing-git-work` skill consumes repository policy;
+this candidate changes no global skill or installed projection.
+
+Evaluate discovery separately from application. Relevant local publication,
+merge, bot correction, genesis, and writer-enablement tasks must find the
+procedure. DCO-only inspection and certificate-fixture work acquire no signing
+actuation. Record actual success, rejection, and no-op application evidence in
+the owning work. A no-op invocation cannot stand in for negative discovery.
+Static link checks do not establish that an agent found or applied a procedure.
+
+Retain receipts bound to the procedure/policy revision, GitHub.com surface and
+observation time, API version, exact actor and operation, base/head/result
+commits, effective settings and check sources, platform verdicts, and limits.
+Separate actual observation time from any later acceptance or closure time;
+preserve earlier receipts when a distinct successor corrects their chronology.
+Do not turn an earlier review or hold release into later human acceptance.
+
+Source review and checks, procedure installation, consumer invocation, hosted
+qualification, pending-PR disposition, and activation each need their own
+evidence. A changed candidate, route, setting, or evidence dependency renews
+affected passes. Complete only the authorized increment and hand back its
+revision, actual evidence, limits, and remaining gates. This candidate reports
+no hosted verdict, effective settings, consumer invocation, or activation.
