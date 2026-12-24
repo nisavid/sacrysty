@@ -45,9 +45,16 @@ Use squash only for future main updates: at enforcement, merge commits and
 GitHub web Rebase and merge are disabled in both repository and PR-rule
 settings, as confirmed by target readback. Qualify local humans, web
 edits/squash, and the actual GitHub Actions Dependabot operations relied on at
-activation. Cargo qualifies on its first real PR before merge, without blocking
-activation while idle or gaining an early compatibility claim. Later named
-writers require separate route review and qualification.
+activation. Cargo qualifies on its first real PR as step 3 of the procedure
+sets out, without blocking activation while idle or gaining an early
+compatibility claim. Later named writers require separate route review and
+qualification.
+
+On 2026-12-24 the owner chose to count on the local route the commits an agent
+makes in a contributor's own checkout, at that contributor's direction and
+under that contributor's Git identity and existing Git configuration. The
+contributor remains the author and signoff holder. This adds no route, writer,
+or key grant; the procedure states the bounds and what stays outside them.
 
 Activation waits for approved source, route qualification including unsigned
 PR-history rejection, recorded pending-PR dispositions, separate activation

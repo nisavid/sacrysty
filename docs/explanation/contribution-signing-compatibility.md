@@ -10,10 +10,13 @@ Source status: candidate until merged; approved source on main; not activated.
 ## Contribution effects
 
 An unsigned evaluated PR commit will need a compliant route even when GitHub
-could sign the final squash. Local contributors may use GPG, SSH, or S/MIME
-when GitHub accepts the evaluated commits. The design imposes no hardware,
-provider, or key-ceremony requirement. DCO remains a separate truthful licensing
-attestation, with its existing automated exemptions.
+could sign the final squash. Local contributors may use GPG, SSH, or S/MIME when
+GitHub accepts the evaluated commits. Commits that a local agent makes for a
+contributor count as that contributor's within the
+[procedure](../agents/commit-signing.md)'s bounds; where the key needs a touch
+or passphrase, each such commit waits for the contributor. The design imposes no
+hardware, provider, or key-ceremony requirement. DCO remains a separate truthful
+licensing attestation, with its existing automated exemptions.
 
 Squash is the only main merge method under enforcement, with GitHub web rebase
 and merge commits disabled in applicable repository and PR-rule settings. Where
@@ -24,10 +27,10 @@ operations relied on.
 
 The [maintained procedure](../agents/commit-signing.md) states the four route
 boundaries. Unexercised local methods and unqualified bot operations have no
-repository-specific qualification claim. Cargo waits for its first real PR
-before merge; its idle configuration does not block activation and supplies
-no compatibility claim. Other named writers need separate creation/update-route
-qualification before admission.
+repository-specific qualification claim. Cargo waits for its first real PR,
+which qualifies it as step 3 of the procedure sets out; its idle configuration
+does not block activation and supplies no compatibility claim. Other named
+writers need separate creation/update-route qualification before admission.
 
 ## Transition and availability
 

@@ -48,10 +48,38 @@ count or that approval events occurred.
 
 | Route | Required contribution behavior | Qualification boundary |
 | --- | --- | --- |
-| Local humans | GPG, SSH, or S/MIME when GitHub accepts each evaluated commit; truthful DCO signoff remains required. | Exercise the method relied on at activation, its evaluated PR history, required checks, and verified squash. Unexercised methods have no repository-specific qualification claim. |
+| Local humans | GPG, SSH, or S/MIME when GitHub accepts each evaluated commit; truthful DCO signoff remains required. Includes agent-made commits within the bounds stated below this table. | Exercise the method relied on at activation, its evaluated PR history, required checks, and verified squash. If agent-made commits are relied on, exercise one and say in its receipt that an agent made it. Unexercised methods have no repository-specific qualification claim. |
 | GitHub web edits and squash | GitHub-signed web commits and Squash and merge. | Exercise a representative web-edit PR and its squash under the reviewed configuration. Web-flow attribution alone does not identify a UI gesture or human approval. |
 | Dependabot GitHub Actions | Accepted evaluated commits for the exact creation and update operations relied on, with DCO unchanged. | Use a real bot PR and the relied-on refresh/conflict-rebase operations, required checks, and verified squash. Historical valid metadata is an input, not complete route qualification. |
-| Dependabot Cargo | Keep the configured route unqualified until its first real PR qualifies before merge. | An idle route does not block activation. Withhold its compatibility claim; do not fabricate an update for evidence. |
+| Dependabot Cargo | Keep the configured route unqualified until its first real PR qualifies it as step 3 sets out. | An idle route does not block activation. Withhold its compatibility claim; do not fabricate an update for evidence. |
+
+The local route includes a commit that an agent makes in a contributor's own
+checkout, on that contributor's machine, at that contributor's direction, and
+under that contributor's Git identity and existing Git configuration. The
+contributor answers for the commit as its author, and its DCO signoff stays the
+contributor's own attestation. The route does not cover an agent hosted or run
+elsewhere, even one that can reach the contributor's key or credentials, or an
+agent with an identity or key of its own; each is a later named writer. It does
+not cover a merge, or any other write of commits or refs, that an agent makes
+through GitHub's API or `gh`; that is an API route, which the closing paragraph
+of Qualification and activation keeps outside supported routes.
+
+Under this route an agent uses the contributor's signing key in one way only:
+where the contributor's Git already signs, the agent's commit is signed like
+any other. That signature rests on the contributor's direction and
+configuration; this procedure grants none, and step 2 still governs signing
+done for qualification. The route covers none of the following:
+
+- adding, removing, or changing a signing setting or option, for one commit or
+  in configuration;
+- answering a touch, passphrase, or other unlock prompt, asking for, storing,
+  or entering what unlocks the key, or changing caching to avoid the prompt;
+  only the contributor answers it;
+- generating, importing, exporting, or registering a signing key, each of which
+  step 2 keeps under its own named grant, or reading, copying, or printing
+  private key material;
+- committing unsigned, or with another key or identity, after signing fails or
+  a prompt goes unanswered; the agent stops and reports the failure.
 
 Admit no additional writer in this increment. A later named writer needs its
 own reviewed creation/update route, actor, operation, controls, and availability
