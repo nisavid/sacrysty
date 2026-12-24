@@ -2,15 +2,17 @@
 
 ## Status
 
-Source status: candidate; final source approval and activation pending.
+Source status: candidate until merged; approved source on main; not activated.
 
-The owner accepted the Sacrysty-only policy design after nine directions and
-independent whole-proposal factual and specialist reviews. This ADR is its
-source candidate under
+The owner accepted the Sacrysty-only policy design;
+[issue #41](https://github.com/nisavid/sacrysty/issues/41) carries the public
+record of that acceptance. This ADR is the source record of that design under
 [Establish Sacrysty's immutable public genesis](https://github.com/nisavid/sacrysty/issues/3).
-The final source revision requires independent source-policy and affected threat
-review and explicit maintainer approval. Policy-design acceptance is separate
-from source approval, qualification, pending-PR disposition, and activation.
+A revision of this source reaches main only after independent source-policy and
+affected threat review and explicit maintainer approval of that exact revision;
+on any other ref it is a candidate. Source approval is separate from
+qualification, pending-PR disposition, and activation, and supplies none of
+them.
 
 ## Context
 
@@ -19,11 +21,10 @@ GitHub web operations, and Dependabot updates. GitHub's signed-commit rule can
 evaluate PR history even when squash produces a platform-signed main commit.
 Final-main-only signing would require a different enforcement design.
 
-The accepted public-source inventory at
-`6157b9171539ddfa7d181b9bc13d539346f9e23d` observed GitHub Actions Dependabot
-updates, while Cargo was configured without a returned PR. That historical
-inventory and verification metadata do not qualify the proposed rule or prove
-the current hosted state. Source preparation performs no new hosted readback.
+Main's history includes GitHub Actions Dependabot updates and no Cargo update,
+although `.github/dependabot.yml` configures Cargo. That history and its
+verification metadata do not qualify the proposed rule or prove the current
+hosted state. Source preparation performs no new hosted readback.
 
 ## Decision
 
@@ -40,17 +41,18 @@ verified and persistent-verification semantics; and provides no standing bypass.
 The guarantee does not establish every author's consent, current key validity,
 independent authenticity, reviewer approval, or release authority.
 
-Use squash only for future main updates. Disable web rebase before enforcement
-and retain disabled merge commits. Qualify local humans, web edits/squash, and
-the actual GitHub Actions Dependabot operations relied on at activation. Cargo
-qualifies on its first real PR before merge, without blocking activation while
-idle or gaining an early compatibility claim. Later named writers require
-separate route review and qualification.
+Use squash only for future main updates: at enforcement, merge commits and
+GitHub web Rebase and merge are disabled in both repository and PR-rule
+settings, as confirmed by target readback. Qualify local humans, web
+edits/squash, and the actual GitHub Actions Dependabot operations relied on at
+activation. Cargo qualifies on its first real PR before merge, without blocking
+activation while idle or gaining an early compatibility claim. Later named
+writers require separate route review and qualification.
 
 Activation waits for approved source, route qualification including unsigned
 PR-history rejection, recorded pending-PR dispositions, separate activation
 authority, and effective target readback. Rejected commits wait after activation.
-This source candidate chooses no pending-PR action and changes no settings.
+This source chooses no pending-PR action and changes no settings.
 
 ## Alternatives
 
@@ -70,18 +72,22 @@ This source candidate chooses no pending-PR action and changes no settings.
 [Compatibility analysis](../explanation/contribution-signing-compatibility.md)
 describes future unsigned-history and merge-method effects, deferred route
 claims, and preservation of published history. This contribution policy changes
-no library/API, certificate-fixture semantics, custody model, adopter lock,
-release signature, or deployment authority. Other repositories are outside it.
+no library/API, reserved certificate case, custody model, adopter lock, release
+signature, or deployment authority. Other repositories are outside it.
 
 ## Conformance and threat boundary
 
 `conformance/check-contribution-signing.py` and its focused regressions check
-documentary links, candidate status, and the four route rows. They execute no
+documentary links, the status line, and the four route labels. They execute no
 signing, hosted behavior, settings, or consumer method. They cannot prove the
 prose's security adequacy, platform acceptance, route qualification, or actual
-procedure discovery/application.
+procedure discovery/application. Both checks are listed in
+`conformance/synthetic-checks.txt`, so from merge the aggregate conformance run
+executes them on every pull request: an edit that drops a required link, the
+status line, or a route label fails that run. This is a documentation gate and
+enforces no signature.
 
 [Threat rationale](../explanation/contribution-signing-threats.md) preserves
-the accepted platform trust and availability boundaries. The affected threat
-review remains required on the final source revision. Source preparation adds
-no dependency, cryptographic primitive, hardware, provider, or key ceremony.
+the accepted platform trust and availability boundaries. Affected threat review
+is required on each final source revision. Source preparation adds no
+dependency, cryptographic primitive, hardware, provider, or key ceremony.

@@ -33,12 +33,12 @@ class ContributionDocumentaryTests(unittest.TestCase):
         documents["docs/adr/0006-contribution-signing.md"] = documents[
             "docs/adr/0006-contribution-signing.md"
         ].replace(
-            "Source status: candidate; final source approval and activation pending.",
+            CHECKER.SOURCE_STATUS,
             "Source status: approved; enforcement activated.",
         )
         self.assertTrue(CHECKER.check_documents(documents))
 
-    def test_cargo_deferral_cannot_disappear_from_the_route_table(self) -> None:
+    def test_cargo_route_cannot_disappear_from_the_route_table(self) -> None:
         documents = dict(FIXTURE)
         path = "docs/agents/commit-signing.md"
         documents[path] = documents[path].replace(
@@ -53,21 +53,67 @@ class ContributionDocumentaryTests(unittest.TestCase):
                 documents.pop(path)
                 self.assertTrue(CHECKER.check_documents(documents))
 
-    def test_another_writer_cannot_silently_join_the_selected_route_table(self) -> None:
-        documents = dict(FIXTURE)
-        path = "docs/agents/commit-signing.md"
-        documents[path] = documents[path].replace(
-            "\n## Qualification and activation",
-            "| Another bot | admitted | unobserved |\n"
-            "\n## Qualification and activation",
+    def test_former_candidate_status_is_rejected_in_each_owning_document(self) -> None:
+        former = (
+            "Source status: candidate; final source approval and activation pending."
         )
-        self.assertTrue(CHECKER.check_documents(documents))
+        for path in CHECKER.DOCUMENT_PATHS[3:]:
+            with self.subTest(path=path):
+                documents = dict(FIXTURE)
+                documents[path] = documents[path].replace(CHECKER.SOURCE_STATUS, former)
+                self.assertEqual(
+                    CHECKER.check_documents(documents),
+                    [f"missing or conflicting source status: {path}"],
+                )
 
-    def test_conflicting_status_is_rejected_even_with_the_candidate_line_retained(self) -> None:
-        documents = dict(FIXTURE)
+    def test_missing_status_is_rejected_in_each_owning_document(self) -> None:
+        for path in CHECKER.DOCUMENT_PATHS[3:]:
+            with self.subTest(path=path):
+                documents = dict(FIXTURE)
+                documents[path] = documents[path].replace(
+                    CHECKER.SOURCE_STATUS + "\n", ""
+                )
+                self.assertEqual(
+                    CHECKER.check_documents(documents),
+                    [f"missing or conflicting source status: {path}"],
+                )
+
+    def test_another_writer_cannot_silently_join_the_selected_route_table(self) -> None:
+        path = "docs/agents/commit-signing.md"
+        for row in (
+            "| Another bot | admitted | unobserved |",
+            "|Another bot|admitted|unobserved|",
+            "Another bot | admitted | unobserved |",
+            "  | Another bot | admitted | unobserved |",
+        ):
+            with self.subTest(row=row):
+                documents = dict(FIXTURE)
+                documents[path] = documents[path].replace(
+                    "\n## Qualification and activation",
+                    f"{row}\n\n## Qualification and activation",
+                )
+                self.assertEqual(
+                    CHECKER.check_documents(documents),
+                    ["procedure must retain the four selected writer route rows"],
+                )
+
+    def test_second_status_is_rejected_beside_the_retained_line(self) -> None:
         path = "docs/explanation/contribution-signing-compatibility.md"
-        documents[path] += "Source status: approved; enforcement activated.\n"
-        self.assertTrue(CHECKER.check_documents(documents))
+        for line in (
+            "Source status: approved; enforcement activated.",
+            "**Source status:** approved; enforcement activated.",
+            "- Source status: approved; enforcement activated.",
+            "> Source status: approved; enforcement activated.",
+            "  Source status: approved; enforcement activated.",
+            "source status: approved; enforcement activated.",
+        ):
+            with self.subTest(line=line):
+                documents = dict(FIXTURE)
+                documents[path] += f"{line}\n"
+                self.assertEqual(
+                    CHECKER.check_documents(documents),
+                    [f"missing or conflicting source status: {path}"],
+                )
 
 
 if __name__ == "__main__":

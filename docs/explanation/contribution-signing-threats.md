@@ -3,9 +3,9 @@
 The accepted design establishes GitHub signature acceptance for evaluated PR
 commits and the resulting main commit after a recorded activation boundary.
 It relies on GitHub's verdict and rule evaluation. This rationale carries that
-settled boundary into a source candidate for separate affected threat review.
+accepted design boundary into source for affected threat review.
 
-Source status: candidate; final source approval and activation pending.
+Source status: candidate until merged; approved source on main; not activated.
 
 ## Assets, actors, and controls
 
@@ -41,17 +41,19 @@ remain unqualified.
 
 ## Source and evidence boundaries
 
-The documentary checker reads only the listed candidate Markdown and value-free
+The documentary checker reads only the listed source Markdown and value-free
 test material. It checks a finite textual boundary and cannot assess trust
 adequacy. It executes no signing key, provider, hosted service, or custody path.
-Existing signing-profile, certificate, and FIDO conformance remain outside this
-increment.
+Existing signing-profile and FIDO conformance, and the reserved certificate
+cases, remain outside this increment.
 
 Keep original receipts intact when correcting observation chronology with a
 distinct successor. Record historical observation, actual acceptance observation,
 and later effective closure separately. A clean later receipt does not rewrite
-an earlier NOT_CLEAN audit or grant source, signing, or activation authority.
+an earlier adverse review or audit result or grant source, signing, or
+activation authority.
 
-Independent source-policy and affected specialist review, final maintainer
-approval, qualification, and activation remain open source-candidate gates.
-This rationale makes no new security decision or production claim.
+Each final source revision needs independent source-policy and affected
+specialist review and maintainer approval before it reaches main. Route
+qualification, pending-PR disposition, and activation remain open gates after
+that. This rationale makes no new security decision or production claim.

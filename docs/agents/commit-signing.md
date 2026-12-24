@@ -5,13 +5,15 @@ bot-PR corrections, genesis signing-decision consumption, or enabling a new
 writer in `nisavid/sacrysty`. Load the procedure at the reviewed revision and
 record that revision before dependent work.
 
-Source status: candidate; final source approval and activation pending.
+Source status: candidate until merged; approved source on main; not activated.
 
 The owner accepted the policy design recorded by
-[ADR 0006](../adr/0006-contribution-signing.md). This source candidate proposes
-its maintained procedure. Neither reading it nor passing its documentary
-checks authorizes signing, hosted operations, settings changes, or activation.
-Obtain the authority for the actual next increment before execution.
+[ADR 0006](../adr/0006-contribution-signing.md). This file is the procedure for
+that design. Neither reading it nor passing its documentary checks authorizes
+signing, hosted operations, settings changes, or activation. Obtain the
+authority for the actual next increment before execution. Before the activation
+boundary this procedure changes no commit behavior: it neither requires nor
+forbids signing, and is no reason to add or suppress it.
 
 ## Guarantee
 
@@ -56,13 +58,14 @@ own reviewed creation/update route, actor, operation, controls, and availability
 evidence. GitHub's signed-commit rule does not enforce a named-writer allowlist.
 Generic Bot/App signing documentation does not qualify an arbitrary bot client.
 
-Future main updates use squash only. Before enforcement, disable GitHub web
-Rebase and merge and retain disabled merge commits in both applicable
-repository and PR-rule settings. GitHub web rebase rewrites commits without
-signing them on the contributor's behalf. Dependabot conflict rebase is a
-different operation and needs its own evidence. Human-added commits can change
-Dependabot update behavior. Reading this procedure supplies no overwrite,
-skip-string, forced-rebase, or history-rewrite authority. See
+Future main updates use squash only. At enforcement, GitHub web Rebase and merge
+and merge commits must both be disabled in the applicable repository and PR-rule
+settings; step 5 reads the settings back and changes only what is not already
+so. GitHub web rebase rewrites commits without signing them on the contributor's
+behalf. Dependabot conflict rebase is a different operation and needs its own
+evidence. Human-added commits can change Dependabot update behavior. Reading
+this procedure supplies no overwrite, skip-string, forced-rebase, or
+history-rewrite authority. See
 [merge methods](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/about-merge-methods-on-github)
 and [Dependabot updates](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/manage-your-dependency-security/manage-dependabot-prs).
 
@@ -79,24 +82,35 @@ execution. Source preparation uses value-free material and no new dependencies.
    source-policy and affected threat review and explicit maintainer approval
    on the same final revision. A source pass proves only that source layer.
 2. Obtain a bounded grant for actual hosted resources, actors, settings,
-   disposable commits, and signing operations. Preserve staging-to-target
-   transfer limits. Constructed bot responses cannot replace real Dependabot
-   evidence; documentation does not show that vigilant-mode or persistent-record
-   cases were executed.
+   disposable commits, and signing operations. A grant for signing operations
+   does not imply generating, registering, importing, or exporting a signing
+   key; each needs its own named grant. Preserve staging-to-target transfer
+   limits. Constructed bot responses cannot replace real Dependabot evidence;
+   documentation does not show that vigilant-mode or persistent-record cases
+   were executed.
 3. Qualify the local method, web-edit/squash route, and actual GitHub Actions
    Dependabot operations relied on at activation. Retain accepted evaluated PR
    commits, required checks, and the verified squash result. Show rejection of
    an unsigned evaluated PR commit despite an otherwise platform-signable
-   squash. Cargo qualifies on its first real PR before merge.
+   squash. Until step 5, take this rejection and every other observation that
+   needs the signed-commit rule in force from a non-target staging repository,
+   and change no rule or setting on `nisavid/sacrysty`. Cargo qualifies on its
+   first real PR: before merge, its accepted evaluated commits for the creation
+   and relied-on update operations and its required checks; the verified squash
+   is recorded afterward as confirmation.
 4. Record a disposition for every pending PR: finish under current controls
    if otherwise ready, wait with activation deferred, or close without merge.
    This source selects no current PR disposition. Preserve published history
    and retained bot commits; the migration performs no automatic rewrite.
-5. Read back existing target controls, freeze the intended signed-commit and
-   squash-only changes alongside retained protections, and obtain separate
-   activation authority. Apply only those authorized changes, record the
-   activation boundary, and retain effective target readback for main, signed
-   commits, both merge-method settings, no bypass actors, DCO, and the existing
+5. Read back existing target controls, freeze the intended signed-commit change,
+   and any merge-method change the readback shows is still needed, alongside
+   retained protections, and obtain separate activation authority. Apply only
+   those authorized changes. Capture the complete ruleset and repository merge
+   settings before and after the change. Any difference beyond the authorized
+   changes fails the activation: stop, report it, and restore the captured value
+   of whatever was not authorized to change. Record the activation boundary, and
+   retain effective target readback for main, signed commits, both merge-method
+   settings, no bypass actors, DCO, and the existing
    PR/check/linear-history/review-thread controls. A staging pass is not target
    activation. Bind target-route observations to that effective configuration.
 
@@ -115,11 +129,11 @@ method. Bot-PR corrections load it before changing contributions. Genesis
 loads it before recording the signing decision as settled. Future writer
 enablement loads it before admitting a route. The standing
 `checkpointing-and-publishing-git-work` skill consumes repository policy;
-this candidate changes no global skill or installed projection.
+this source changes no global skill or installed projection.
 
 Evaluate discovery separately from application. Relevant local publication,
 merge, bot correction, genesis, and writer-enablement tasks must find the
-procedure. DCO-only inspection and certificate-fixture work acquire no signing
+procedure. DCO-only inspection and certificate-case work acquire no signing
 actuation. Record actual success, rejection, and no-op application evidence in
 the owning work. A no-op invocation cannot stand in for negative discovery.
 Static link checks do not establish that an agent found or applied a procedure.
@@ -130,10 +144,11 @@ commits, effective settings and check sources, platform verdicts, and limits.
 Separate actual observation time from any later acceptance or closure time;
 preserve earlier receipts when a distinct successor corrects their chronology.
 Do not turn an earlier review or hold release into later human acceptance.
+Receipts carry no key material, tokens, or other credentials.
 
 Source review and checks, procedure installation, consumer invocation, hosted
 qualification, pending-PR disposition, and activation each need their own
 evidence. A changed candidate, route, setting, or evidence dependency renews
 affected passes. Complete only the authorized increment and hand back its
-revision, actual evidence, limits, and remaining gates. This candidate reports
-no hosted verdict, effective settings, consumer invocation, or activation.
+revision, actual evidence, limits, and remaining gates. This source reports no
+hosted verdict, effective settings, consumer invocation, or activation.

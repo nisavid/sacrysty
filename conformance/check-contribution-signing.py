@@ -38,7 +38,7 @@ REQUIRED_LINKS = {
 }
 
 SOURCE_STATUS = (
-    "Source status: candidate; final source approval and activation pending."
+    "Source status: candidate until merged; approved source on main; not activated."
 )
 WRITER_ROUTES = {
     "Local humans",
@@ -66,16 +66,16 @@ def check_documents(documents: dict[str, str]) -> list[str]:
                 problems.append(f"missing contribution link in {path}: {target}")
         if path in DOCUMENT_PATHS[3:]:
             status_lines = [
-                line for line in text.splitlines() if line.startswith("Source status:")
+                line for line in text.splitlines() if "source status:" in line.lower()
             ]
             if status_lines != [SOURCE_STATUS]:
-                problems.append(f"missing or conflicting source-candidate status: {path}")
+                problems.append(f"missing or conflicting source status: {path}")
     procedure = documents.get("docs/agents/commit-signing.md", "")
     section = procedure.partition("## Writer routes\n")[2].partition("\n## ")[0]
     routes = [
-        line.split("|")[1].strip()
+        line.strip().strip("|").split("|")[0].strip()
         for line in section.splitlines()
-        if line.startswith("| ")
+        if "|" in line
     ]
     routes = [route for route in routes if route not in {"Route", "---"}]
     if len(routes) != 4 or set(routes) != WRITER_ROUTES:

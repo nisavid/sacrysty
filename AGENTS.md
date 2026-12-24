@@ -77,7 +77,7 @@ the single operating procedure in `docs/agents/dco-provisioning.md`.
 
 Before local checkpoint/publication, merge selection, bot-PR correction, genesis
 signing-decision consumption, or writer enablement, load
-[the contribution-signing candidate](docs/agents/commit-signing.md) and record
+[the contribution-signing procedure](docs/agents/commit-signing.md) and record
 its reviewed revision. Its source status and authority gates control dependent
 work; this pointer grants no signing or activation authority.
 
