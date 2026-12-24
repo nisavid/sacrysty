@@ -3,7 +3,10 @@
 Use this procedure before local checkpoint/publication, merge selection,
 bot-PR corrections, genesis signing-decision consumption, or enabling a new
 writer in `nisavid/sacrysty`. Load the procedure at the reviewed revision and
-record that revision before dependent work.
+record that revision before dependent work. A squash gives main a commit other
+than the reviewed head, so identify a reviewed revision by the Git blob ids of
+this source's files, which step 1 lists, and record them with the commit they
+were read from.
 
 Source status: candidate until merged; approved source on main; not activated.
 
@@ -12,8 +15,11 @@ The owner accepted the policy design recorded by
 that design. Neither reading it nor passing its documentary checks authorizes
 signing, hosted operations, settings changes, or activation. Obtain the
 authority for the actual next increment before execution. Before the activation
-boundary this procedure changes no commit behavior: it neither requires nor
-forbids signing, and is no reason to add or suppress it.
+boundary this procedure requires no signature and forbids none, is no reason to
+add or suppress signing, and neither changes how merges are made nor grants
+authority to make one. The bounds on an agent under Writer routes apply from
+the time this source is on main, not from that boundary: they limit an agent's
+use of a contributor's key and require no signature.
 
 ## Guarantee
 
@@ -57,14 +63,20 @@ The local route includes a commit that an agent makes in a contributor's own
 checkout, on that contributor's machine, at that contributor's direction, and
 under that contributor's Git identity and existing Git configuration. The
 contributor answers for the commit as its author, and its DCO signoff stays the
-contributor's own attestation. The route does not cover an agent hosted or run
-elsewhere, even one that can reach the contributor's key or credentials, or an
-agent with an identity or key of its own; each is a later named writer. It does
-not cover a merge, or any other write of commits or refs, that an agent makes
-through GitHub's API or `gh`; that is an API route, which the closing paragraph
-of Qualification and activation keeps outside supported routes.
+contributor's own attestation. The Git author and committer identity are what
+count: a message trailer that names an agent, such as `Co-Authored-By`, does
+not move the commit off the route. The route does not cover an agent hosted or
+run elsewhere, even one that can reach the contributor's key or credentials, or
+an agent that commits under a Git identity, or signs with a key, other than the
+contributor's; each is a later named writer. A pull-request merge or a web edit
+that an agent makes is on no supported route, whatever the means. Neither is
+any other write of commits or refs that an agent makes through GitHub's API or
+`gh`: that is an API route, which the closing paragraph of Qualification and
+activation keeps outside supported routes. Pushing covered commits with Git is
+publication under the destination's contribution rules; this route neither
+grants nor withholds it.
 
-Under this route an agent uses the contributor's signing key in one way only:
+Under this route an agent signs with the contributor's key in one way only:
 where the contributor's Git already signs, the agent's commit is signed like
 any other. That signature rests on the contributor's direction and
 configuration; this procedure grants none, and step 2 still governs signing
@@ -133,11 +145,13 @@ execution. Source preparation uses value-free material and no new dependencies.
 5. Read back existing target controls, freeze the intended signed-commit change,
    and any merge-method change the readback shows is still needed, alongside
    retained protections, and obtain separate activation authority. Apply only
-   those authorized changes. Capture the complete ruleset and repository merge
+   those authorized changes. Capture all rulesets in full and repository merge
    settings before and after the change. Any difference beyond the authorized
-   changes fails the activation: stop, report it, and restore the captured value
-   of whatever was not authorized to change. Record the activation boundary, and
-   retain effective target readback for main, signed commits, both merge-method
+   changes fails the activation: stop, report it, and restore every ruleset and
+   setting to its value captured before the change, the authorized changes
+   included. A failed activation leaves no part of the change in force and
+   records no boundary. Otherwise record the activation boundary, and retain
+   effective target readback for main, signed commits, both merge-method
    settings, no bypass actors, DCO, and the existing
    PR/check/linear-history/review-thread controls. A staging pass is not target
    activation. Bind target-route observations to that effective configuration.

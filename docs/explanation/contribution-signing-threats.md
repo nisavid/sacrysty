@@ -31,8 +31,8 @@ does not itself implement the supported-writer list.
 | --- | --- | --- |
 | Attributed authors and platform verdict | Partially verified commits can be accepted in the documented vigilant-mode case. Acceptance does not prove every attributed author's consent or independent authenticity. | Final threat review must retain the platform meaning without substituting a stronger identity claim. |
 | Key validity and persistent verification | A recorded verification verdict can survive later expiry or revocation. Acceptance does not prove current key validity. | Hosted receipts must state platform verdicts and limits; no independent verification or executed expiry/revocation case is inferred. |
-| Agent-made local commits | Counted as the directing contributor's own. Where the contributor's Git signs without a prompt, a misdirected agent can sign whatever it commits, with no contributor action on that commit. The signature shows only that the contributor's key signed the commit; it does not show that the contributor wrote, read, or approved the content or was present. The guarantee does not tell such a commit from a hand-made one, and nothing enforces the procedure's bounds on an agent. | Where agent-made commits are relied on, an exercised commit whose receipt says an agent made it. No evidence is claimed that an agent stayed within the bounds. |
-| Compromised contributor account, credential, or signing key | The guarantee neither detects nor stops it. A commit signed with a compromised key can be accepted like any other. A compromised account can use the web route, where GitHub signs, with no contributor key. A compromised credential meets only what the hosted rules reject, since the rule enforces no writer list. An agent misled or compromised inside a contributor's checkout has the effect of a stolen key wherever that key signs without a prompt. The attributed-author and key-validity rows state what the resulting verdict does not prove. This policy selects no detection, revocation, or recovery step. | None claimed; no compromise, revocation, or recovery case is executed or inferred. |
+| Agent-made local commits | Counted as the directing contributor's own. Where the contributor's Git signs without a prompt, including while an unlock the contributor gave earlier is still held, a misdirected agent can sign whatever it commits, with no contributor action on that commit. The signature shows only that the contributor's key signed the commit; it does not show that the contributor wrote, read, or approved the content or was present. A prompt bounds use of the key only; the compromise row states what an agent can do with a stored GitHub credential. The guarantee does not tell such a commit from a hand-made one, and nothing enforces the procedure's bounds on an agent. | Where agent-made commits are relied on, an exercised commit whose receipt says an agent made it. No evidence is claimed that an agent stayed within the bounds. |
+| Compromised contributor account, credential, or signing key | The guarantee neither detects nor stops it. A commit signed with a compromised key can be accepted like any other. A compromised account can use the web route, where GitHub signs, with no contributor key. A compromised credential meets only what the hosted rules reject, since the rule enforces no writer list. An agent misled or compromised inside a contributor's checkout has the effect of a stolen key wherever that key signs without a prompt, and of a compromised credential wherever it can use a GitHub credential stored on that machine; a prompt on the key bounds only the first. The attributed-author and key-validity rows state what the resulting verdict does not prove. This policy selects no detection, revocation, or recovery step. | None claimed; no compromise, revocation, or recovery case is executed or inferred. |
 | PR history and squash | A platform-signable squash does not excuse an unsigned evaluated PR commit. | Positive evaluated-history and squash evidence plus real unsigned-PR-history rejection under the reviewed configuration. |
 | Merge method | GitHub web rebase rewrites without contributor signing; Dependabot conflict rebase is a distinct route. | Squash-only prerequisites and exact relied-on bot update operations must be qualified before their claims. |
 | Availability and exceptions | Rejected commits wait; no standing bypass actor is added. | Effective no-bypass readback at activation; any emergency exception requires a new explicit decision and a qualified statement of its effect. |
@@ -45,17 +45,19 @@ compatibility, or complete route coverage. Unobserved or changed operations
 remain unqualified.
 
 The procedure's bounds on an agent follow from the agent row. A touch or
-passphrase prompt is the one point at which a contributor acts on each
-signature, so only the contributor answers it and the route asks no one to
-remove it. Key material that an agent reads can leave the machine in anything
-the agent writes or sends, so the route gives the agent none. A commit made
-unsigned to get past a failure trades the guarantee for progress, so the agent
-stops. An agent that runs elsewhere, or holds an identity or key of its own, is
-a different actor with different custody, so it needs its own route review.
-Compromise has its own row because the attributed-author and key-validity rows
-say what a verdict does not prove but not that the guarantee leaves compromise
-undetected, and because the agent route adds a way to misuse a key without
-stealing it.
+passphrase prompt, where the key setup asks for one, is the only point at which
+a contributor acts on a signature, so only the contributor answers it and the
+route asks no one to remove it. It gates neither a commit signed while an
+earlier unlock is still held nor an agent's use of a stored GitHub credential,
+as the agent and compromise rows state. Key material that an agent reads can
+leave the machine in anything the agent writes or sends, so the route gives the
+agent none. A commit made unsigned to get past a failure trades the guarantee
+for progress, so the agent stops. An agent that runs elsewhere, or holds an
+identity or key of its own, is a different actor with different custody, so it
+needs its own route review. Compromise has its own row because the
+attributed-author and key-validity rows say what a verdict does not prove but
+not that the guarantee leaves compromise undetected, and because the agent route
+adds a way to misuse a key without stealing it.
 
 ## Source and evidence boundaries
 

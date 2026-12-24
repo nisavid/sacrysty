@@ -13,10 +13,12 @@ An unsigned evaluated PR commit will need a compliant route even when GitHub
 could sign the final squash. Local contributors may use GPG, SSH, or S/MIME when
 GitHub accepts the evaluated commits. Commits that a local agent makes for a
 contributor count as that contributor's within the
-[procedure](../agents/commit-signing.md)'s bounds; where the key needs a touch
-or passphrase, each such commit waits for the contributor. The design imposes no
-hardware, provider, or key-ceremony requirement. DCO remains a separate truthful
-licensing attestation, with its existing automated exemptions.
+[procedure](../agents/commit-signing.md)'s bounds. Such a commit waits for the
+contributor only when the key setup asks for a touch or passphrase for that
+signature; while an unlock the contributor gave earlier is still held, it signs
+without one. The design imposes no hardware, provider, or key-ceremony
+requirement. DCO remains a separate truthful licensing attestation, with its
+existing automated exemptions.
 
 Squash is the only main merge method under enforcement, with GitHub web rebase
 and merge commits disabled in applicable repository and PR-rule settings. Where

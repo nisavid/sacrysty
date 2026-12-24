@@ -50,11 +50,22 @@ sets out, without blocking activation while idle or gaining an early
 compatibility claim. Later named writers require separate route review and
 qualification.
 
-On 2026-12-24 the owner chose to count on the local route the commits an agent
-makes in a contributor's own checkout, at that contributor's direction and
-under that contributor's Git identity and existing Git configuration. The
-contributor remains the author and signoff holder. This adds no route, writer,
-or key grant; the procedure states the bounds and what stays outside them.
+The owner then made two choices, and both widen the accepted policy.
+
+- 2026-12-24: the local route also counts the commits an agent makes on the
+  owner's machine under the owner's Git identity. Merges that agents make
+  through GitHub's API still need their own approval.
+- 2026-12-24: the same rule covers every other contributor. Commits their
+  agents make on their own machines under their own Git identity count as
+  theirs, and each contributor answers for what their own agent commits, within
+  the same limits on using the signing key.
+
+Neither choice adds a route, writer, or key grant. The contributor remains the
+author and signoff holder. Both choices left the wording to this source and its
+review; the first also left to that review what the route means for the owner's
+signing key. The procedure states the resulting bounds and what stays outside
+them. This ADR is the source record of both choices; posting them on issue #41
+is a separate step, and this ADR does not claim that it has been done.
 
 Activation waits for approved source, route qualification including unsigned
 PR-history rejection, recorded pending-PR dispositions, separate activation
@@ -91,7 +102,8 @@ prose's security adequacy, platform acceptance, route qualification, or actual
 procedure discovery/application. Both checks are listed in
 `conformance/synthetic-checks.txt`, so from merge the aggregate conformance run
 executes them on every pull request: an edit that drops a required link, the
-status line, or a route label fails that run. This is a documentation gate and
+status line, or a route label fails that run. No check covers the wording of
+the agent bounds; only review guards it. This is a documentation gate and
 enforces no signature.
 
 [Threat rationale](../explanation/contribution-signing-threats.md) preserves
