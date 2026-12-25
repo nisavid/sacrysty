@@ -13,19 +13,19 @@ Source status: candidate until merged; approved source on main; not activated.
 
 An unsigned evaluated PR commit will need a compliant route even when GitHub
 could sign the final squash. Local contributors may use GPG, SSH, or S/MIME when
-GitHub accepts the evaluated commits. Commits that a local agent makes for a
-contributor count as that contributor's, and the contributor answers for them.
-The procedure's bounds on that agent require no signature. Where the
-contributor's Git does not sign, the agent's commits are unsigned and nothing
-changes before activation. Where it signs by default, the agent's commit is
-signed when no prompt is needed, as while an unlock the contributor gave earlier
-is still held. Whenever the signature cannot be made, the commit is not made and
-the agent stops and reports: that covers a touch or passphrase prompt, and also
-an agent shell that cannot show the prompt or reach the key agent. The
-contributor then makes the commit, or changes their own setup; before activation
-that can include turning signing off, which the agent does not do for them. The
-design imposes no hardware, provider, or key-ceremony requirement. DCO remains a
-separate truthful licensing attestation, with its existing automated exemptions.
+GitHub accepts the evaluated commits. The procedure states who answers for the
+commits a contributor's local agent makes, and its bounds on that agent require
+no signature. Where the contributor's Git does not sign, the agent's commits are
+unsigned and nothing changes before activation. Where it signs by default, the
+agent's commit is signed when no prompt is needed, as while an unlock the
+contributor gave earlier is still held. Whenever the signature cannot be made,
+the commit is not made and the agent stops and reports: that covers a touch or
+passphrase prompt the contributor does not answer, and also an agent shell that
+cannot show the prompt or reach the key agent. The contributor then makes the
+commit, or changes their own setup; before activation that can include turning
+signing off, which the agent does not do for them. The design imposes no
+hardware, provider, or key-ceremony requirement. DCO remains a separate truthful
+licensing attestation, with its existing automated exemptions.
 
 Squash is the only main merge method under enforcement, with GitHub web rebase
 and merge commits disabled in applicable repository and PR-rule settings. Where

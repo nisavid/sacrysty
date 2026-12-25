@@ -24,12 +24,13 @@ boundary no commit needs a signature, and a contributor may sign or not as they
 choose: this procedure is no reason to add or suppress signing, and it neither
 changes how merges are made nor grants authority to make one. What the Writer
 routes section puts on or off a supported route takes effect at that boundary.
-Three things apply from the time this source is on main; this list is
-complete. An agent's commits under the local route count as the contributor's.
-The bounds on that agent hold: the paragraph under Writer routes that begins
-"Under this route an agent signs", and its list. And a merge that an agent
-makes through GitHub's API still needs its own approval, as that section says.
-None of the three requires a signature.
+Of what that section says about agents, three things apply earlier, from the
+time this source is on main. The contributor answers for every commit their own
+agent makes on their machine under their Git identity, on the local route or
+off it and whether or not the agent kept to the bounds. Those bounds hold: the
+paragraph under Writer routes that begins "Under this route an agent signs",
+and its list. And a merge that an agent makes through GitHub's API still needs
+its own approval, as that section says. None of the three requires a signature.
 
 ## Guarantee
 
@@ -84,12 +85,11 @@ or run elsewhere, even one that can reach the contributor's key or credentials,
 or an agent that commits under a Git identity, or signs with a key, other than
 the contributor's; each is a later named writer. A merge that an agent makes
 through GitHub's API needs its own approval, before the activation boundary and
-after it. A pull-request merge or a web edit that an agent makes is on no
-supported route, whatever the means. Neither is any other write of commits or
-refs that an agent makes through GitHub's API or `gh`: that is an API route,
-which the closing paragraph of Qualification and activation keeps outside
-supported routes. Pushing covered commits with Git is publication under the
-destination's contribution rules; this route neither grants nor withholds it.
+after it. That merge, and any other write of commits or refs that an agent
+makes through GitHub's API or `gh`, is an API route, which the closing
+paragraph of Qualification and activation keeps outside supported routes.
+Pushing covered commits with Git is publication under the destination's
+contribution rules; this route neither grants nor withholds it.
 
 Under this route an agent signs with the contributor's key in one way only:
 where the contributor's Git already signs, the agent's commit, a replayed one
@@ -98,11 +98,12 @@ direction and configuration; this procedure grants none, and step 2 still
 governs signing done for qualification. Acting under this route, an agent does
 none of the following:
 
-- making a commit whose signing differs from what an ordinary `git commit`
-  does there, with the contributor's Git as configured and the session as the
-  agent finds it: a signature added, dropped, or made with another key or
-  program, whether by an option, configuration, the environment, or another
-  command; only the contributor changes these;
+- making a commit, or having another agent make one, whose signing differs
+  from what an ordinary `git commit` does there in the session as the agent
+  finds it: a signature added, dropped, or made with another key or program,
+  whether by an option, configuration, the environment, or another command;
+  only the contributor changes these, and a stash entry, which Git writes
+  unsigned even where it signs commits, is not a commit for these bounds;
 - answering a touch, passphrase, or other unlock prompt, asking for, storing,
   or entering what unlocks the key, or changing caching to avoid the prompt;
   only the contributor answers it;
