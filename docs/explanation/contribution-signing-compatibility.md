@@ -3,7 +3,9 @@
 Future updates to Sacrysty's main branch should satisfy the accepted GitHub
 signature rule for evaluated PR commits and the squash result. This changes
 future contribution compatibility at a separately recorded activation boundary.
-Published main and retained bot history remain intact.
+One effect starts earlier, when this source is on main: the bounds on a
+contributor's agent, described under Contribution effects. Published main and
+retained bot history remain intact.
 
 Source status: candidate until merged; approved source on main; not activated.
 
@@ -12,11 +14,19 @@ Source status: candidate until merged; approved source on main; not activated.
 An unsigned evaluated PR commit will need a compliant route even when GitHub
 could sign the final squash. Local contributors may use GPG, SSH, or S/MIME when
 GitHub accepts the evaluated commits. Commits that a local agent makes for a
-contributor count as that contributor's within the
-[procedure](../agents/commit-signing.md)'s bounds. Such a commit waits for the
-contributor only when the key setup asks for a touch or passphrase for that
-signature; while an unlock the contributor gave earlier is still held, it signs
-without one. The design imposes no hardware, provider, or key-ceremony
+contributor count as that contributor's, and the contributor answers for them.
+The [procedure](../agents/commit-signing.md)'s bounds on that agent apply from
+the time this source is on main and require no signature: the agent commits
+with the contributor's Git as it is configured and changes no signing setting
+in either direction. Where that Git does not sign, the agent's commits are
+unsigned and nothing changes before activation. Where it signs by default, the
+agent's commit is signed when no prompt is needed, as while an unlock the
+contributor gave earlier is still held. Whenever the signature cannot be made,
+the commit is not made and the agent stops and reports: that covers a touch or
+passphrase prompt, and also an agent shell that cannot show the prompt or reach
+the key agent. The contributor then makes the commit, or changes their own
+setup; before activation that can include turning signing off, which the agent
+does not do for them. The design imposes no hardware, provider, or key-ceremony
 requirement. DCO remains a separate truthful licensing attestation, with its
 existing automated exemptions.
 

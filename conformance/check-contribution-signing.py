@@ -48,6 +48,15 @@ WRITER_ROUTES = {
 }
 
 
+_EMPHASIS = str.maketrans("", "", "*_`")
+
+
+def _is_status_line(line: str) -> bool:
+    """True for a 'Source status:' label, whatever its emphasis or spacing."""
+    plain = " ".join(line.lower().translate(_EMPHASIS).split())
+    return "source status:" in plain.replace(" :", ":")
+
+
 def check_documents(documents: dict[str, str]) -> list[str]:
     """Return documentary-source omissions, without interpreting hosted state."""
     problems = []
@@ -66,7 +75,7 @@ def check_documents(documents: dict[str, str]) -> list[str]:
                 problems.append(f"missing contribution link in {path}: {target}")
         if path in DOCUMENT_PATHS[3:]:
             status_lines = [
-                line for line in text.splitlines() if "source status:" in line.lower()
+                line for line in text.splitlines() if _is_status_line(line)
             ]
             if status_lines != [SOURCE_STATUS]:
                 problems.append(f"missing or conflicting source status: {path}")

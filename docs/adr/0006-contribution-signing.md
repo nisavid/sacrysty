@@ -8,11 +8,13 @@ The owner accepted the Sacrysty-only policy design;
 [issue #41](https://github.com/nisavid/sacrysty/issues/41) carries the public
 record of that acceptance. This ADR is the source record of that design under
 [Establish Sacrysty's immutable public genesis](https://github.com/nisavid/sacrysty/issues/3).
-A revision of this source reaches main only after independent source-policy and
-affected threat review and explicit maintainer approval of that exact revision;
-on any other ref it is a candidate. Source approval is separate from
-qualification, pending-PR disposition, and activation, and supplies none of
-them.
+A revision of this source is to reach main only after independent source-policy
+and affected threat review and explicit maintainer approval that names its head
+commit, recorded on issue #41 or on the pull request that merges it; on any
+other ref it is a candidate. No hosted setting enforces that order; the
+approval record is what shows it was kept. Source approval is separate from the
+decision to merge, qualification, pending-PR disposition, and activation, and
+supplies none of them.
 
 ## Context
 
@@ -60,12 +62,14 @@ The owner then made two choices, and both widen the accepted policy.
   theirs, and each contributor answers for what their own agent commits, within
   the same limits on using the signing key.
 
-Neither choice adds a route, writer, or key grant. The contributor remains the
-author and signoff holder. Both choices left the wording to this source and its
-review; the first also left to that review what the route means for the owner's
-signing key. The procedure states the resulting bounds and what stays outside
-them. This ADR is the source record of both choices; posting them on issue #41
-is a separate step, and this ADR does not claim that it has been done.
+Neither choice adds a route, writer, or key grant, and neither changes who a
+commit's author or signoff holder is. Both choices left the wording to this
+source and its review; the first also left to that review what the route means
+for the owner's signing key. The procedure states the resulting bounds and what
+stays outside them. The bounds apply from the time this source is on main and
+require no signature; the signature requirement waits for the activation
+boundary. This ADR is the source record of both choices; posting them on issue
+#41 is a separate step, and this ADR does not claim that it has been done.
 
 Activation waits for approved source, route qualification including unsigned
 PR-history rejection, recorded pending-PR dispositions, separate activation
@@ -102,11 +106,14 @@ prose's security adequacy, platform acceptance, route qualification, or actual
 procedure discovery/application. Both checks are listed in
 `conformance/synthetic-checks.txt`, so from merge the aggregate conformance run
 executes them on every pull request: an edit that drops a required link, the
-status line, or a route label fails that run. No check covers the wording of
-the agent bounds; only review guards it. This is a documentation gate and
-enforces no signature.
+status line, or a route label fails that run, unless the same pull request also
+changes the checker or its list entry; review guards that. No check covers the
+wording of the agent bounds; only review guards it. This is a documentation gate
+and enforces no signature.
 
-[Threat rationale](../explanation/contribution-signing-threats.md) preserves
-the accepted platform trust and availability boundaries. Affected threat review
-is required on each final source revision. Source preparation adds no
-dependency, cryptographic primitive, hardware, provider, or key ceremony.
+[Threat rationale](../explanation/contribution-signing-threats.md) states the
+accepted platform trust and availability boundaries and what the owner's two
+later choices add to them: a misdirected agent can use a contributor's key, or a
+GitHub credential stored on the machine, without stealing either. Affected
+threat review is required on each final source revision. Source preparation adds
+no dependency, cryptographic primitive, hardware, provider, or key ceremony.

@@ -40,10 +40,11 @@ explicit about what their evidence proves.
 6. Read [the contribution-signing procedure](docs/agents/commit-signing.md)
    before publishing local commits, selecting a merge method, correcting bot
    PRs, or enabling a writer. It records the accepted prospective
-   commit-signature design; source approval, route qualification, and activation
-   are separate. A commit signature is not a DCO signoff: "unsigned" in the DCO
-   step above means lacking `Signed-off-by`, and that step remains its own
-   obligation.
+   commit-signature design; its limits on what an agent does with a
+   contributor's signing key and settings apply before activation as well.
+   Source approval, route qualification, and activation are separate. A commit
+   signature is not a DCO signoff: "unsigned" in the DCO step above means
+   lacking `Signed-off-by`, and that step remains its own obligation.
 7. Run `./scripts/check-repository.sh`, `git diff --check`, and every focused
    test or conformance suite for the changed surface.
 

@@ -106,6 +106,11 @@ class ContributionDocumentaryTests(unittest.TestCase):
             "> Source status: approved; enforcement activated.",
             "  Source status: approved; enforcement activated.",
             "source status: approved; enforcement activated.",
+            "**Source status**: approved; enforcement activated.",
+            "__Source status__: approved; enforcement activated.",
+            "`Source status`: approved; enforcement activated.",
+            "Source status : approved; enforcement activated.",
+            "Source  status: approved; enforcement activated.",
         ):
             with self.subTest(line=line):
                 documents = dict(FIXTURE)

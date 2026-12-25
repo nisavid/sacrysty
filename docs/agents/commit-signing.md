@@ -2,11 +2,14 @@
 
 Use this procedure before local checkpoint/publication, merge selection,
 bot-PR corrections, genesis signing-decision consumption, or enabling a new
-writer in `nisavid/sacrysty`. Load the procedure at the reviewed revision and
-record that revision before dependent work. A squash gives main a commit other
-than the reviewed head, so identify a reviewed revision by the Git blob ids of
-this source's files, which step 1 lists, and record them with the commit they
-were read from.
+writer in `nisavid/sacrysty`. Read the procedure from that repository's main,
+not from a working branch. Before dependent work, record the commit of main it
+was read at and this file's Git blob id at that commit
+(`git rev-parse <commit>:docs/agents/commit-signing.md`). That blob id is the
+reviewed revision: it is the same at the approved head commit and after the
+squash, and edits to other files do not change it. The maintainer's approval
+names the approved head commit, as ADR 0006 sets out, and the same command at
+that commit gives the id to compare with.
 
 Source status: candidate until merged; approved source on main; not activated.
 
@@ -15,11 +18,17 @@ The owner accepted the policy design recorded by
 that design. Neither reading it nor passing its documentary checks authorizes
 signing, hosted operations, settings changes, or activation. Obtain the
 authority for the actual next increment before execution. Before the activation
-boundary this procedure requires no signature and forbids none, is no reason to
-add or suppress signing, and neither changes how merges are made nor grants
-authority to make one. The bounds on an agent under Writer routes apply from
-the time this source is on main, not from that boundary: they limit an agent's
-use of a contributor's key and require no signature.
+boundary no commit needs a signature, and a contributor may sign or not as they
+choose: this procedure is no reason to add or suppress signing, and it neither
+changes how merges are made nor grants authority to make one. What the Writer
+routes section puts on or off a supported route takes effect at that boundary.
+Two things apply earlier, from the time this source is on main. An agent's
+commits under the local route count as the contributor's. And the bounds on
+that agent hold: the paragraph under Writer routes that begins "Under this
+route an agent signs", and its list. The bounds leave the choice to sign with
+the contributor: an agent commits with the contributor's Git as it is
+configured, changes no signing setting in either direction, and stops when a
+configured signature cannot be made. They require no signature.
 
 ## Guarantee
 
@@ -62,28 +71,34 @@ count or that approval events occurred.
 The local route includes a commit that an agent makes in a contributor's own
 checkout, on that contributor's machine, at that contributor's direction, and
 under that contributor's Git identity and existing Git configuration. The
-contributor answers for the commit as its author, and its DCO signoff stays the
-contributor's own attestation. The Git author and committer identity are what
-count: a message trailer that names an agent, such as `Co-Authored-By`, does
-not move the commit off the route. The route does not cover an agent hosted or
-run elsewhere, even one that can reach the contributor's key or credentials, or
-an agent that commits under a Git identity, or signs with a key, other than the
-contributor's; each is a later named writer. A pull-request merge or a web edit
-that an agent makes is on no supported route, whatever the means. Neither is
-any other write of commits or refs that an agent makes through GitHub's API or
-`gh`: that is an API route, which the closing paragraph of Qualification and
-activation keeps outside supported routes. Pushing covered commits with Git is
-publication under the destination's contribution rules; this route neither
-grants nor withholds it.
+contributor answers for every commit their own agent makes on their machine
+under their Git identity, on this route or off it and whether or not the agent
+kept to the bounds below: GitHub cannot tell such a commit from a hand-made one,
+and nothing enforces the bounds. A DCO signoff stays the attestation of the
+person it names. The Git committer identity is what counts: the author can be
+someone else when the agent replays that person's commit by rebase, cherry-pick,
+or amend, and a message trailer that names an agent, such as `Co-Authored-By`,
+does not move the commit off the route. The route does not cover an agent hosted
+or run elsewhere, even one that can reach the contributor's key or credentials,
+or an agent that commits under a Git identity, or signs with a key, other than
+the contributor's; each is a later named writer. A merge that an agent makes
+through GitHub's API needs its own approval, before the activation boundary and
+after it. A pull-request merge or a web edit that an agent makes is on no
+supported route, whatever the means. Neither is any other write of commits or
+refs that an agent makes through GitHub's API or `gh`: that is an API route,
+which the closing paragraph of Qualification and activation keeps outside
+supported routes. Pushing covered commits with Git is publication under the
+destination's contribution rules; this route neither grants nor withholds it.
 
 Under this route an agent signs with the contributor's key in one way only:
-where the contributor's Git already signs, the agent's commit is signed like
-any other. That signature rests on the contributor's direction and
-configuration; this procedure grants none, and step 2 still governs signing
-done for qualification. The route covers none of the following:
+where the contributor's Git already signs, the agent's commit, a replayed one
+included, is signed like any other. That signature rests on the contributor's
+direction and configuration; this procedure grants none, and step 2 still
+governs signing done for qualification. Acting under this route, an agent does
+none of the following:
 
 - adding, removing, or changing a signing setting or option, for one commit or
-  in configuration;
+  in configuration; only the contributor changes them;
 - answering a touch, passphrase, or other unlock prompt, asking for, storing,
   or entering what unlocks the key, or changing caching to avoid the prompt;
   only the contributor answers it;
