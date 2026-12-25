@@ -38,10 +38,10 @@ explicit about what their evidence proves.
    sign off another contributor's work unless the DCO truthfully permits you to
    submit it. A maintainer's signed follow-up certifies only that follow-up.
 6. Read [the contribution-signing procedure](docs/agents/commit-signing.md)
-   before publishing local commits, selecting a merge method, correcting bot
-   PRs, or enabling a writer. It records the accepted prospective
-   commit-signature design; its limits on what an agent does with a
-   contributor's signing key and settings apply before activation as well.
+   before making or publishing local commits, selecting a merge method,
+   correcting bot PRs, or enabling a writer. It records the accepted
+   prospective commit-signature design and lists which of its rules apply
+   before activation.
    Source approval, route qualification, and activation are separate. A commit
    signature is not a DCO signoff: "unsigned" in the DCO step above means
    lacking `Signed-off-by`, and that step remains its own obligation.

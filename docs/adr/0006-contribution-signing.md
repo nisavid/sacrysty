@@ -66,10 +66,11 @@ Neither choice adds a route, writer, or key grant, and neither changes who a
 commit's author or signoff holder is. Both choices left the wording to this
 source and its review; the first also left to that review what the route means
 for the owner's signing key. The procedure states the resulting bounds and what
-stays outside them. The bounds apply from the time this source is on main and
-require no signature; the signature requirement waits for the activation
-boundary. This ADR is the source record of both choices; posting them on issue
-#41 is a separate step, and this ADR does not claim that it has been done.
+stays outside them, who answers when an agent does not keep them, and what
+applies from the time this source is on main; the signature requirement waits
+for the activation boundary. This ADR is the source record of both choices;
+posting them on issue #41 is a separate step, and this ADR does not claim that
+it has been done.
 
 Activation waits for approved source, route qualification including unsigned
 PR-history rejection, recorded pending-PR dispositions, separate activation
@@ -107,9 +108,9 @@ procedure discovery/application. Both checks are listed in
 `conformance/synthetic-checks.txt`, so from merge the aggregate conformance run
 executes them on every pull request: an edit that drops a required link, the
 status line, or a route label fails that run, unless the same pull request also
-changes the checker or its list entry; review guards that. No check covers the
-wording of the agent bounds; only review guards it. This is a documentation gate
-and enforces no signature.
+changes the checker, its list entry, or the runner or workflow that runs them;
+review guards that. No check covers the wording of the agent bounds; only review
+guards it. This is a documentation gate and enforces no signature.
 
 [Threat rationale](../explanation/contribution-signing-threats.md) states the
 accepted platform trust and availability boundaries and what the owner's two

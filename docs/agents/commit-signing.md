@@ -5,11 +5,13 @@ bot-PR corrections, genesis signing-decision consumption, or enabling a new
 writer in `nisavid/sacrysty`. Read the procedure from that repository's main,
 not from a working branch. Before dependent work, record the commit of main it
 was read at and this file's Git blob id at that commit
-(`git rev-parse <commit>:docs/agents/commit-signing.md`). That blob id is the
-reviewed revision: it is the same at the approved head commit and after the
-squash, and edits to other files do not change it. The maintainer's approval
-names the approved head commit, as ADR 0006 sets out, and the same command at
-that commit gives the id to compare with.
+(`git rev-parse <commit>:docs/agents/commit-signing.md`). The maintainer's
+approval of that revision names its head commit, as ADR 0006 sets out; run the
+same command at that commit, fetching `refs/pull/<number>/head` of the merging
+pull request if the clone lacks it. Only an equal id makes the blob on main the
+reviewed revision; edits to other files do not change it. If the ids differ, or
+no approval names a commit to compare with, stop before dependent work and
+report it.
 
 Source status: candidate until merged; approved source on main; not activated.
 
@@ -22,13 +24,12 @@ boundary no commit needs a signature, and a contributor may sign or not as they
 choose: this procedure is no reason to add or suppress signing, and it neither
 changes how merges are made nor grants authority to make one. What the Writer
 routes section puts on or off a supported route takes effect at that boundary.
-Two things apply earlier, from the time this source is on main. An agent's
-commits under the local route count as the contributor's. And the bounds on
-that agent hold: the paragraph under Writer routes that begins "Under this
-route an agent signs", and its list. The bounds leave the choice to sign with
-the contributor: an agent commits with the contributor's Git as it is
-configured, changes no signing setting in either direction, and stops when a
-configured signature cannot be made. They require no signature.
+Three things apply from the time this source is on main; this list is
+complete. An agent's commits under the local route count as the contributor's.
+The bounds on that agent hold: the paragraph under Writer routes that begins
+"Under this route an agent signs", and its list. And a merge that an agent
+makes through GitHub's API still needs its own approval, as that section says.
+None of the three requires a signature.
 
 ## Guarantee
 
@@ -97,8 +98,11 @@ direction and configuration; this procedure grants none, and step 2 still
 governs signing done for qualification. Acting under this route, an agent does
 none of the following:
 
-- adding, removing, or changing a signing setting or option, for one commit or
-  in configuration; only the contributor changes them;
+- making a commit whose signing differs from what an ordinary `git commit`
+  does there, with the contributor's Git as configured and the session as the
+  agent finds it: a signature added, dropped, or made with another key or
+  program, whether by an option, configuration, the environment, or another
+  command; only the contributor changes these;
 - answering a touch, passphrase, or other unlock prompt, asking for, storing,
   or entering what unlocks the key, or changing caching to avoid the prompt;
   only the contributor answers it;
