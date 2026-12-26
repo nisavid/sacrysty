@@ -109,8 +109,9 @@ procedure discovery/application. Both checks are listed in
 executes them on every pull request: an edit that drops a required link, the
 status line, or a route label fails that run, unless the same pull request also
 changes the checker, its list entry, or the runner or workflow that runs them;
-review guards that. No check covers the wording of the agent bounds; only review
-guards it. This is a documentation gate and enforces no signature.
+review guards that. No check covers any other wording of the procedure, its
+agent bounds and `git rev-parse` command included; only review guards it. This
+is a documentation gate and enforces no signature.
 
 [Threat rationale](../explanation/contribution-signing-threats.md) states the
 accepted platform trust and availability boundaries and what the owner's two
