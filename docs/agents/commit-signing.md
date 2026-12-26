@@ -4,12 +4,22 @@ Use this procedure before local checkpoint/publication, merge selection,
 bot-PR corrections, genesis signing-decision consumption, or enabling a new
 writer in `nisavid/sacrysty`. Read the procedure from that repository's main,
 not from a working branch. Before dependent work, record the commit of main it
-was read at and this file's Git blob id at that commit
-(`git rev-parse <commit>:docs/agents/commit-signing.md`). The maintainer's
-approval of that revision names its head commit, as ADR 0006 sets out; run the
-same command at that commit, fetching `refs/pull/<number>/head` of the merging
-pull request if the clone lacks it. Only an equal id makes the blob on main the
-reviewed revision; edits to other files do not change it. If the ids differ, or
+was read at and the Git blob ids at that commit of the four files that carry
+the status line:
+
+```sh
+git rev-parse \
+  <commit>:docs/agents/commit-signing.md \
+  <commit>:docs/adr/0006-contribution-signing.md \
+  <commit>:docs/explanation/contribution-signing-threats.md \
+  <commit>:docs/explanation/contribution-signing-compatibility.md
+```
+
+The maintainer's approval of that revision names its head commit, as ADR 0006
+sets out; run the same command at that commit, fetching
+`refs/pull/<number>/head` of the merging pull request if the clone lacks it.
+Only when all four ids are equal are those files on main the reviewed revision;
+edits to other files do not change it. If any id differs or cannot be read, or
 no approval names a commit to compare with, stop before dependent work and
 report it.
 
@@ -167,12 +177,12 @@ execution. Source preparation uses value-free material and no new dependencies.
    retained protections, and obtain separate activation authority. Apply only
    those authorized changes. Capture all rulesets in full and repository merge
    settings before and after the change. Any difference beyond the authorized
-   changes fails the activation: stop, report it, and restore every ruleset and
-   setting to its value captured before the change, the authorized changes
-   included. A failed activation leaves no part of the change in force and
-   records no boundary. Otherwise record the activation boundary, and retain
-   effective target readback for main, signed commits, both merge-method
-   settings, no bypass actors, DCO, and the existing
+   changes fails the activation: stop, restore what this activation wrote, the
+   authorized changes included, to its value captured before the change, and
+   report every difference, changing nothing else. A failed activation leaves no
+   part of the change in force and records no boundary. Otherwise record the
+   activation boundary, and retain effective target readback for main, signed
+   commits, both merge-method settings, no bypass actors, DCO, and the existing
    PR/check/linear-history/review-thread controls. A staging pass is not target
    activation. Bind target-route observations to that effective configuration.
 

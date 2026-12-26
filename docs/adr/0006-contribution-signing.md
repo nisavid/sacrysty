@@ -11,10 +11,10 @@ record of that acceptance. This ADR is the source record of that design under
 A revision of this source is to reach main only after independent source-policy
 and affected threat review and explicit maintainer approval that names its head
 commit, recorded on issue #41 or on the pull request that merges it; on any
-other ref it is a candidate. No hosted setting enforces that order; the
-approval record is what shows it was kept. Source approval is separate from the
-decision to merge, qualification, pending-PR disposition, and activation, and
-supplies none of them.
+other ref it is a candidate. This source relies on no hosted setting to enforce
+that order; the approval record is what shows it was kept. Source approval is
+separate from the decision to merge, qualification, pending-PR disposition, and
+activation, and supplies none of them.
 
 ## Context
 
