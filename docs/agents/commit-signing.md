@@ -180,18 +180,20 @@ execution. Source preparation uses value-free material and no new dependencies.
    protections; and obtain separate activation authority. Immediately before
    applying, repeat that capture; if it differs from the first capture, stop
    without writing, report every difference, and record no boundary. If the two
-   captures match, apply only those authorized changes and repeat that capture
-   immediately afterward. Between the captures immediately before and after
-   applying, any difference beyond the authorized changes, other than the
-   `updated_at` of a ruleset those changes wrote, fails the activation: stop,
-   restore what this activation wrote, the authorized changes included, to its
-   value captured immediately before applying, and report every difference,
-   changing nothing else. A failed activation leaves no part of the change in
-   force and records no boundary. Otherwise record the
-   activation boundary, and retain effective target readback for main, signed
-   commits, both merge-method settings, no bypass actors, DCO, and the existing
-   PR/check/linear-history/review-thread controls. A staging pass is not target
-   activation. Bind target-route observations to that effective configuration.
+   captures match, apply only those authorized changes, stopping on any write
+   failure, and repeat that capture immediately afterward. If applying
+   succeeded and the post-apply capture equals the pre-apply capture with all
+   and only those changes in effect, apart from `updated_at` on a ruleset they
+   edit or server-assigned fields on one they create, record the activation
+   boundary and retain effective target readback for main, signed commits,
+   both merge-method settings, no bypass actors, DCO, and the existing
+   PR/check/linear-history/review-thread controls. Otherwise record no
+   boundary, undo only what this activation wrote (restore edited controls to
+   the pre-apply capture; delete any ruleset it created), verify any undo with
+   an immediate repeat capture (allowing only `updated_at` on a restored
+   ruleset), and report every error, difference, and unrecovered or
+   unconfirmed state. A staging pass is not target activation. Bind
+   target-route observations to that effective configuration.
 
 After activation, rejected commits wait. Keep no standing bypass. A route that
 cannot satisfy the accepted requirement pauses along with its claim. An
