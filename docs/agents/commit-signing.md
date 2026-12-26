@@ -1,11 +1,11 @@
 # Prepare and consume contribution-signing evidence
 
-Use this procedure before local checkpoint/publication, merge selection,
-bot-PR corrections, genesis signing-decision consumption, or enabling a new
-writer in `nisavid/sacrysty`. Read the procedure from that repository's main,
-freshly fetched, not from a working branch. Before dependent work, record the
-commit of main it was read at and the Git blob ids at that commit of the four
-files that carry the status line:
+Use this procedure before local checkpoint/publication, merging a PR or choosing
+a merge method, bot-PR corrections, genesis signing-decision consumption, or
+enabling a new writer in `nisavid/sacrysty`. Read the procedure from that
+repository's main, freshly fetched, not from a working branch. Before dependent
+work, record the commit of main it was read at and the Git blob ids at that
+commit of the four files that carry the status line:
 
 ```sh
 git rev-parse \
@@ -205,12 +205,12 @@ routes until separately qualified.
 ## Consumer evidence
 
 Local checkpoint/publication loads destination contribution rules and this
-procedure before producing commits. Merge selection loads it before choosing a
-method. Bot-PR corrections load it before changing contributions. Genesis
-loads it before recording the signing decision as settled. Future writer
-enablement loads it before admitting a route. The standing
-`checkpointing-and-publishing-git-work` skill consumes repository policy;
-this source changes no global skill or installed projection.
+procedure before producing commits. Merge tasks load it before merging a PR or
+choosing a merge method. Bot-PR corrections load it before changing
+contributions. Genesis loads it before recording the signing decision as
+settled. Future writer enablement loads it before admitting a route. The
+standing `checkpointing-and-publishing-git-work` skill consumes repository
+policy; this source changes no global skill or installed projection.
 
 Evaluate discovery separately from application. Relevant local publication,
 merge, bot correction, genesis, and writer-enablement tasks must find the

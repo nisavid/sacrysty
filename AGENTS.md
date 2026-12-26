@@ -75,11 +75,11 @@ Run every additional test or conformance suite that owns the changed surface.
 For DCO provisioning, verification, migration, recovery, and rollback, follow
 the single operating procedure in `docs/agents/dco-provisioning.md`.
 
-Before local checkpoint/publication, merge selection, bot-PR correction, genesis
-signing-decision consumption, or writer enablement, load
-[the contribution-signing procedure](docs/agents/commit-signing.md) and record
-its reviewed revision. Its source status and authority gates control dependent
-work; this pointer grants no signing or activation authority.
+Before local checkpoint/publication, merging a PR or choosing a merge method,
+bot-PR correction, genesis signing-decision consumption, or writer enablement,
+load [the contribution-signing procedure](docs/agents/commit-signing.md) and
+record its reviewed revision. Its source status and authority gates control
+dependent work; this pointer grants no signing or activation authority.
 
 ## Change policy
 
