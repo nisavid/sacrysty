@@ -81,6 +81,6 @@ an earlier adverse review or audit result or grant source, signing, or
 activation authority.
 
 Each final source revision needs independent source-policy and affected
-specialist review and maintainer approval before it reaches main. Route
+threat review and maintainer approval before it reaches main. Route
 qualification, pending-PR disposition, and activation remain open gates after
 that. This rationale makes no new security decision or production claim.

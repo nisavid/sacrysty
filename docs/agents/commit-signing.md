@@ -3,9 +3,9 @@
 Use this procedure before local checkpoint/publication, merge selection,
 bot-PR corrections, genesis signing-decision consumption, or enabling a new
 writer in `nisavid/sacrysty`. Read the procedure from that repository's main,
-not from a working branch. Before dependent work, record the commit of main it
-was read at and the Git blob ids at that commit of the four files that carry
-the status line:
+freshly fetched, not from a working branch. Before dependent work, record the
+commit of main it was read at and the Git blob ids at that commit of the four
+files that carry the status line:
 
 ```sh
 git rev-parse \
@@ -39,8 +39,9 @@ time this source is on main. The contributor answers for every commit their own
 agent makes on their machine under their Git identity, on the local route or
 off it and whether or not the agent kept to the bounds. Those bounds hold: the
 paragraph under Writer routes that begins "Under this route an agent signs",
-and its list. And a merge that an agent makes through GitHub's API still needs
-its own approval, as that section says. None of the three requires a signature.
+and its list. And a merge that an agent makes through GitHub's API, `gh`
+included, still needs its own approval, as that section says. None of the three
+requires a signature.
 
 ## Guarantee
 
@@ -94,9 +95,9 @@ does not move the commit off the route. The route does not cover an agent hosted
 or run elsewhere, even one that can reach the contributor's key or credentials,
 or an agent that commits under a Git identity, or signs with a key, other than
 the contributor's; each is a later named writer. A merge that an agent makes
-through GitHub's API needs its own approval, before the activation boundary and
-after it. That merge, and any other write of commits or refs that an agent
-makes through GitHub's API or `gh`, is an API route, which the closing
+through GitHub's API, `gh` included, needs its own approval, before the
+activation boundary and after it. That merge, and any other write of commits or
+refs that an agent makes the same way, is an API route, which the closing
 paragraph of Qualification and activation keeps outside supported routes.
 Pushing covered commits with Git is publication under the destination's
 contribution rules; this route neither grants nor withholds it.
@@ -113,7 +114,8 @@ none of the following:
   finds it: a signature added, dropped, or made with another key or program,
   whether by an option, configuration, the environment, or another command;
   only the contributor changes these, and a stash entry, which Git writes
-  unsigned even where it signs commits, is not a commit for these bounds;
+  unsigned even where it signs commits, is not a commit for these bounds unless
+  the agent makes a branch or a pushed ref contain it;
 - answering a touch, passphrase, or other unlock prompt, asking for, storing,
   or entering what unlocks the key, or changing caching to avoid the prompt;
   only the contributor answers it;

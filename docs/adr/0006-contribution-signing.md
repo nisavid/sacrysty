@@ -56,7 +56,7 @@ The owner then made two choices, and both widen the accepted policy.
 
 - 2026-12-24: the local route also counts the commits an agent makes on the
   owner's machine under the owner's Git identity. Merges that agents make
-  through GitHub's API still need their own approval.
+  through GitHub's API, `gh` included, still need their own approval.
 - 2026-12-24: the same rule covers every other contributor. Commits their
   agents make on their own machines under their own Git identity count as
   theirs, and each contributor answers for what their own agent commits, within
