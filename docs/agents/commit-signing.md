@@ -174,16 +174,20 @@ execution. Source preparation uses value-free material and no new dependencies.
    if otherwise ready, wait with activation deferred, or close without merge.
    This source selects no current PR disposition. Preserve published history
    and retained bot commits; the migration performs no automatic rewrite.
-5. Read back existing target controls, freeze the intended signed-commit change,
-   and any merge-method change the readback shows is still needed, alongside
-   retained protections, and obtain separate activation authority. Apply only
-   those authorized changes. Capture all rulesets in full and repository merge
-   settings before and after the change. Any difference beyond the authorized
-   changes fails the activation, except the `updated_at` of a ruleset those
-   changes wrote: stop, restore what this activation wrote, the
-   authorized changes included, to its value captured before the change, and
-   report every difference, changing nothing else. A failed activation leaves no
-   part of the change in force and records no boundary. Otherwise record the
+5. Read back existing target controls, capturing all rulesets in full and
+   repository merge settings; freeze the intended signed-commit change and any
+   merge-method change the readback shows is still needed, alongside retained
+   protections; and obtain separate activation authority. Immediately before
+   applying, repeat that capture; if it differs from the first capture, stop
+   without writing, report every difference, and record no boundary. If the two
+   captures match, apply only those authorized changes and repeat that capture
+   immediately afterward. Between the captures immediately before and after
+   applying, any difference beyond the authorized changes, other than the
+   `updated_at` of a ruleset those changes wrote, fails the activation: stop,
+   restore what this activation wrote, the authorized changes included, to its
+   value captured immediately before applying, and report every difference,
+   changing nothing else. A failed activation leaves no part of the change in
+   force and records no boundary. Otherwise record the
    activation boundary, and retain effective target readback for main, signed
    commits, both merge-method settings, no bypass actors, DCO, and the existing
    PR/check/linear-history/review-thread controls. A staging pass is not target
