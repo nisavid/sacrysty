@@ -179,7 +179,8 @@ execution. Source preparation uses value-free material and no new dependencies.
    retained protections, and obtain separate activation authority. Apply only
    those authorized changes. Capture all rulesets in full and repository merge
    settings before and after the change. Any difference beyond the authorized
-   changes fails the activation: stop, restore what this activation wrote, the
+   changes fails the activation, except the `updated_at` of a ruleset those
+   changes wrote: stop, restore what this activation wrote, the
    authorized changes included, to its value captured before the change, and
    report every difference, changing nothing else. A failed activation leaves no
    part of the change in force and records no boundary. Otherwise record the
