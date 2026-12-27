@@ -118,8 +118,10 @@ agent bounds and `git rev-parse` command included; only review guards it. This
 is a documentation gate and enforces no signature.
 
 [Threat rationale](../explanation/contribution-signing-threats.md) states the
-accepted platform trust and availability boundaries and what the owner's two
-2026-12-24 choices add to them: a misdirected agent can use a contributor's key,
-or a GitHub credential stored on the machine, without stealing either. Affected
-threat review is required on each final source revision. Source preparation adds
-no dependency, cryptographic primitive, hardware, provider, or key ceremony.
+accepted platform trust and availability boundaries and what the owner's three
+choices add to them: a misdirected agent can use a contributor's key without
+stealing it, or act on GitHub through a stored credential, a signed-in browser,
+or another tool, and nothing on GitHub enforces the approval rule for an agent's
+PR merges. Affected threat review is required on each final source revision.
+Source preparation adds no dependency, cryptographic primitive, hardware,
+provider, or key ceremony.
