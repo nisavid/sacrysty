@@ -39,9 +39,9 @@ time this source is on main. The contributor answers for every commit their own
 agent makes on their machine under their Git identity, on the local route or
 off it and whether or not the agent kept to the bounds. Those bounds hold: the
 paragraph under Writer routes that begins "Under this route an agent signs",
-and its list. And a merge that an agent makes through GitHub's API, `gh`
-included, still needs its own approval, as that section says. None of the three
-requires a signature.
+and its list. And every merge of a pull request that an agent makes, whatever
+tool it uses, still needs its own approval, as that section says. None of the
+three requires a signature.
 
 ## Guarantee
 
@@ -94,11 +94,14 @@ or amend, and a message trailer that names an agent, such as `Co-Authored-By`,
 does not move the commit off the route. The route does not cover an agent hosted
 or run elsewhere, even one that can reach the contributor's key or credentials,
 or an agent that commits under a Git identity, or signs with a key, other than
-the contributor's; each is a later named writer. A merge that an agent makes
-through GitHub's API, `gh` included, needs its own approval, before the
-activation boundary and after it. That merge, and any other write of commits or
-refs that an agent makes the same way, is an API route, which the closing
-paragraph of Qualification and activation keeps outside supported routes.
+the contributor's; each is a later named writer. Every merge of a pull request
+that an agent makes needs its own approval, before the activation boundary and
+after it, whatever tool it uses; GitHub's API (`gh` included) and a signed-in
+browser are examples, not the limit. This approval rule does not cover a local
+`git merge`, `git pull`, or rebase in a contributor's checkout. An agent's use
+of GitHub's API (`gh` included) for a pull-request merge or any other write of
+commits or refs is an API route, which the closing paragraph of Qualification
+and activation keeps outside supported routes.
 Pushing covered commits with Git is publication under the destination's
 contribution rules; this route neither grants nor withholds it.
 

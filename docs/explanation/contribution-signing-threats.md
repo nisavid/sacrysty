@@ -40,7 +40,7 @@ does not itself implement the supported-writer list.
 
 These are design limits and review scenarios, not discovered vulnerabilities or
 measured hosted outcomes. The agent and compromise rows state what the owner's
-two later choices, recorded in ADR 0006, add to the accepted design; the
+two 2026-12-24 choices, recorded in ADR 0006, add to the accepted design; the
 affected threat review and the maintainer's approval of each revision cover
 them. Historical attribution or valid metadata does not establish a UI gesture,
 human approval, arbitrary Bot/App compatibility, or complete route coverage.
@@ -64,7 +64,7 @@ elsewhere, or holds an identity or key of its own, is a different actor with
 different custody, so it needs its own route review. Compromise has its own row
 because the attributed-author and key-validity rows say what a verdict does not
 prove but not that the guarantee leaves compromise undetected, and because the
-owner's two later choices add a way to misuse a key without stealing it.
+owner's two 2026-12-24 choices add a way to misuse a key without stealing it.
 
 ## Source and evidence boundaries
 

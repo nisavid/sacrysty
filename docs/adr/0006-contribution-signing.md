@@ -52,7 +52,8 @@ sets out, without blocking activation while idle or gaining an early
 compatibility claim. Later named writers require separate route review and
 qualification.
 
-The owner then made two choices, and both widen the accepted policy.
+The owner then made three choices: the first two widen which commits the local
+route counts, and the third extends the approval rule for an agent's PR merges.
 
 - 2026-12-24: the local route also counts the commits an agent makes on the
   owner's machine under the owner's Git identity. Merges that agents make
@@ -61,14 +62,17 @@ The owner then made two choices, and both widen the accepted policy.
   agents make on their own machines under their own Git identity count as
   theirs, and each contributor answers for what their own agent commits, within
   the same limits on using the signing key.
+- 2026-12-27: every merge of a pull request that an agent makes needs its own
+  approval, whatever tool it uses; GitHub's API (`gh` included) and a signed-in
+  browser are examples, not the limit.
 
-Neither choice adds a route, writer, or key grant, and neither changes who a
-commit's author or signoff holder is. Both choices left the wording to this
+None of the three choices adds a route, writer, or key grant, and none changes
+who a commit's author or signoff holder is. All three left the wording to this
 source and its review; the first also left to that review what the route means
 for the owner's signing key. The procedure states the resulting bounds and what
 stays outside them, who answers when an agent does not keep them, and what
 applies from the time this source is on main; the signature requirement waits
-for the activation boundary. This ADR is the source record of both choices;
+for the activation boundary. This ADR is the source record of all three choices;
 posting them on issue #41 is a separate step, and this ADR does not claim that
 it has been done.
 
@@ -115,7 +119,7 @@ is a documentation gate and enforces no signature.
 
 [Threat rationale](../explanation/contribution-signing-threats.md) states the
 accepted platform trust and availability boundaries and what the owner's two
-later choices add to them: a misdirected agent can use a contributor's key, or a
-GitHub credential stored on the machine, without stealing either. Affected
+2026-12-24 choices add to them: a misdirected agent can use a contributor's key,
+or a GitHub credential stored on the machine, without stealing either. Affected
 threat review is required on each final source revision. Source preparation adds
 no dependency, cryptographic primitive, hardware, provider, or key ceremony.
