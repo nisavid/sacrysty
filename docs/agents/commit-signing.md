@@ -199,12 +199,12 @@ execution. Source preparation uses value-free material and no new dependencies.
 
    b. Capture target controls, freeze the signed-commit and any merge-method
       change shown needed alongside retained protections, and obtain separate
-      activation authority. Immediately before applying, repeat a and then
-      repeat the capture; if both captures match, save them and those changes
-      in a new open record readable by a successor. If a capture or save
-      fails or is unclear, or the captures differ, stop there without writing
-      any control, report what happened or every difference, and record no
-      boundary (a governs any opened record).
+      activation authority, granted for one run at a time. Immediately before
+      applying, repeat a and then repeat the capture; if both captures match,
+      save them and those changes in a new open record readable by a
+      successor. If a capture or save fails or is unclear, or the captures
+      differ, stop there without writing any control, report what happened or
+      every difference, and record no boundary (a governs any opened record).
 
    c. Apply only those authorized changes, stopping further apply writes if one
       fails or is unclear, and always immediately repeat the capture.
