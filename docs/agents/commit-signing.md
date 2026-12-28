@@ -190,9 +190,10 @@ execution. Source preparation uses value-free material and no new dependencies.
 5. A staging pass is not target activation. For target activation, each
    capture reads all rulesets in full and repository merge settings:
 
-   a. If an activation record is open, stop before b and change no control.
-      Compare it with a live capture (or what is readable on failure), report
-      the result and any error, and leave it open. The maintainer settles it,
+   a. If an activation record is open, or checking fails or is unclear, stop
+      before b and change no control. Compare any readable open record with a
+      live capture (or what is readable on failure), report the result and any
+      error, and leave any open record open. The maintainer settles it,
       including whether to record a boundary (with d's readback and binding)
       and when to close it; any control change needs separate authority.
 
@@ -207,8 +208,8 @@ execution. Source preparation uses value-free material and no new dependencies.
    c. Apply only those authorized changes, stopping further apply writes if one
       fails or is unclear, and always immediately repeat the capture.
 
-   d. If applying succeeded and a complete post-apply capture equals the
-      pre-apply capture with all and only those changes in effect (apart from
+   d. If a complete post-apply capture equals the pre-apply capture
+      with all and only those changes in effect (apart from
       `updated_at` on an edited ruleset or server-assigned fields on a created
       ruleset), record the activation boundary and retain effective target
       readback for main, signed commits, both merge-method settings, no bypass
