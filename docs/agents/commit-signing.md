@@ -191,7 +191,7 @@ execution. Source preparation uses value-free material and no new dependencies.
    capture reads all rulesets in full and repository merge settings:
 
    a. If an activation record is open, or checking fails or is unclear, stop
-      before b and change no control. Compare any readable open record with a
+      and change no control. Compare any readable open record with a
       live capture (or what is readable on failure), report the result and any
       error, and leave any open record open. The maintainer settles it,
       including whether to record a boundary (with d's readback and binding)
@@ -199,11 +199,12 @@ execution. Source preparation uses value-free material and no new dependencies.
 
    b. Capture target controls, freeze the signed-commit and any merge-method
       change shown needed alongside retained protections, and obtain separate
-      activation authority. Immediately before applying, repeat the capture;
-      if both match, save them and those changes in a new open record readable
-      by a successor. If a capture or save fails or is unclear, or the captures
-      differ, stop there without writing any control, report what happened or
-      every difference, and record no boundary (a governs any opened record).
+      activation authority. Immediately before applying, repeat a and then
+      repeat the capture; if both captures match, save them and those changes
+      in a new open record readable by a successor. If a capture or save
+      fails or is unclear, or the captures differ, stop there without writing
+      any control, report what happened or every difference, and record no
+      boundary (a governs any opened record).
 
    c. Apply only those authorized changes, stopping further apply writes if one
       fails or is unclear, and always immediately repeat the capture.
@@ -225,17 +226,12 @@ execution. Source preparation uses value-free material and no new dependencies.
       restore an edited ruleset or merge settings to that capture, delete only
       a ruleset this run created, leave other controls untouched, and stop
       further undo writes if one fails or is unclear. After any undo attempt,
-      immediately repeat the capture (or what is readable on failure). Update
-      the record if possible and report every error, difference, and
-      unrecovered or unconfirmed state.
+      immediately repeat the capture (or what is readable on failure) to
+      compare with the pre-apply capture. Update the record if possible and
+      report every error, difference, and unrecovered or unconfirmed state.
 
-   f. Close the open record only when: (1) d recorded the boundary and
-      readback; (2) e ran, no undo failed or was unclear, and a complete
-      capture (post-undo after an undo, else post-apply) confirms every control
-      this run tried to change matches the pre-apply capture (apart from
-      `updated_at` on a restored ruleset, with no ruleset it created present)
-      and, after any undo, every other control matches the post-apply capture;
-      or (3) the maintainer directs closure under a. Otherwise, or if closing
+   f. Close the open record only when d recorded the boundary and readback,
+      or the maintainer directs closure under a. Otherwise, or if closing
       fails or is unclear, leave it open and report why without undoing
       controls verified in d.
 
