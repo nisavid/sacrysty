@@ -5,16 +5,19 @@
 Source status: candidate until merged; approved source on main; not activated.
 
 The owner accepted the Sacrysty-only policy design;
-[issue #41](https://github.com/nisavid/sacrysty/issues/41) carries the public
-record of that acceptance. This ADR is the source record of that design under
+[Sacrysty contribution-signing source candidate](https://github.com/nisavid/sacrysty/issues/41)
+carries the public record of that acceptance. This ADR is the source record of
+that design under
 [Establish Sacrysty's immutable public genesis](https://github.com/nisavid/sacrysty/issues/3).
 A revision of this source is to reach main only after independent source-policy
 and affected threat review and explicit maintainer approval that names its head
-commit, recorded on issue #41 or on the pull request that merges it; on any
-other ref it is a candidate. This source relies on no hosted setting to enforce
-that order; the approval record is what shows it was kept. Source approval is
-separate from the decision to merge, qualification, pending-PR disposition, and
-activation, and supplies none of them.
+commit, recorded on
+[Sacrysty contribution-signing source candidate](https://github.com/nisavid/sacrysty/issues/41)
+or on the pull request that merges it; on any other ref it is a candidate. This
+source relies on no hosted setting to enforce that order; the approval record is
+what shows it was kept. Source approval is separate from the decision to merge,
+qualification, pending-PR disposition, and activation, and supplies none of
+them.
 
 ## Context
 
@@ -80,8 +83,9 @@ the route means for the owner's signing key. The procedure states the resulting
 bounds and what stays outside them, who answers when an agent does not keep
 them, and what applies from the time this source is on main; the signature
 requirement waits for the activation boundary. This ADR is the source record of
-all four choices; posting them on issue #41 is a separate step, and this ADR
-does not claim that it has been done.
+all four choices; posting them on
+[Sacrysty contribution-signing source candidate](https://github.com/nisavid/sacrysty/issues/41)
+is a separate step, and this ADR does not claim that it has been done.
 
 Activation waits for approved source, route qualification including unsigned
 PR-history rejection, recorded pending-PR dispositions, separate activation

@@ -187,26 +187,64 @@ execution. Source preparation uses value-free material and no new dependencies.
    if otherwise ready, wait with activation deferred, or close without merge.
    This source selects no current PR disposition. Preserve published history
    and retained bot commits; the migration performs no automatic rewrite.
-5. Read back existing target controls, capturing all rulesets in full and
-   repository merge settings; freeze the intended signed-commit change and any
-   merge-method change the readback shows is still needed, alongside retained
-   protections; and obtain separate activation authority. Immediately before
-   applying, repeat that capture; if it differs from the first capture, stop
-   without writing, report every difference, and record no boundary. If the two
-   captures match, apply only those authorized changes, stopping on any write
-   failure, and repeat that capture immediately afterward. If applying
-   succeeded and the post-apply capture equals the pre-apply capture with all
-   and only those changes in effect, apart from `updated_at` on a ruleset they
-   edit or server-assigned fields on one they create, record the activation
-   boundary and retain effective target readback for main, signed commits,
-   both merge-method settings, no bypass actors, DCO, and the existing
-   PR/check/linear-history/review-thread controls. Otherwise record no
-   boundary, undo only what this activation wrote (restore edited controls to
-   the pre-apply capture; delete any ruleset it created), verify any undo with
-   an immediate repeat capture (allowing only `updated_at` on a restored
-   ruleset), and report every error, difference, and unrecovered or
-   unconfirmed state. A staging pass is not target activation. Bind
-   target-route observations to that effective configuration.
+5. A staging pass is not target activation. For target activation, each
+   capture reads all rulesets in full and repository merge settings:
+
+   a. If any capture, record, or write fails or is unclear, stop that step
+      and make no further write of the original kind (write no control if a
+      capture or pre-write record fails or is unclear; try no other undo if
+      an undo does). Capture whatever can be read, update any open record
+      if possible, report what happened, and record no boundary.
+
+   b. An activation record opens before the first write and stays open until
+      a capture confirms the activated state, a reconciled state authorized
+      under c, or that every control the activation tried to change is back
+      as it was (any created ruleset absent, any undo verified). While a
+      record is open, take no new baseline and start no new activation.
+
+   c. Settle an open prior record by comparing it with a live capture. Any
+      corrective change or acceptance of live drift needs separate authority
+      (the earlier activation authority does not cover it). If changes are
+      authorized, apply only them and confirm the authorized state with an
+      immediate capture. Record and report the outcome, closing the record
+      only when b is met.
+
+   d. Capture existing target controls. Freeze the intended signed-commit
+      change and any merge-method change that capture shows is still needed,
+      alongside retained protections, and obtain separate activation
+      authority.
+
+   e. Immediately before applying, repeat the capture. If it differs from
+      the first capture, stop without writing, report every difference, and
+      record no boundary.
+
+   f. If both captures match, before any write, save them and the intended
+      changes in a new open record where a successor can read it.
+
+   g. Apply only those authorized changes and immediately repeat the capture.
+
+   h. If applying succeeded and the post-apply capture equals the pre-apply
+      capture with all and only those changes in effect, apart from
+      `updated_at` on an edited ruleset or server-assigned fields on a
+      created ruleset, record the activation boundary, close the record, and
+      retain effective target readback for main, signed commits, both
+      merge-method settings, no bypass actors, DCO, and the existing
+      PR/check/linear-history/review-thread controls. Bind target-route
+      observations to that effective configuration.
+
+   i. Otherwise, record no boundary. Undo a control this activation tried to
+      change only if the post-apply capture succeeded and shows that control
+      differs from the pre-apply capture solely by that attempted change
+      (with the allowances in h): restore an edited ruleset or repository
+      merge settings to the pre-apply capture, and delete only a ruleset
+      this activation created. Leave every other control untouched.
+
+   j. After any undo attempt, immediately repeat the capture to confirm each
+      restored control matches the pre-apply capture (apart from `updated_at`
+      on a restored ruleset), each deleted ruleset is absent, and every other
+      control matches the post-apply capture. Whether or not an undo ran,
+      record the outcome, report every error, difference, and unrecovered or
+      unconfirmed state, and close the record only when b is met.
 
 After activation, rejected commits wait. Keep no standing bypass. A route that
 cannot satisfy the accepted requirement pauses along with its claim. An
