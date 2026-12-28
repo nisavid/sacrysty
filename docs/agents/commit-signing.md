@@ -190,61 +190,53 @@ execution. Source preparation uses value-free material and no new dependencies.
 5. A staging pass is not target activation. For target activation, each
    capture reads all rulesets in full and repository merge settings:
 
-   a. If any capture, record, or write fails or is unclear, stop that step
-      and make no further write of the original kind (write no control if a
-      capture or pre-write record fails or is unclear; try no other undo if
-      an undo does). Capture whatever can be read, update any open record
-      if possible, report what happened, and record no boundary.
+   a. If an activation record is open, stop before b and change no control.
+      Compare it with a live capture (or what is readable on failure), report
+      the result and any error, and leave it open. The maintainer settles it,
+      including whether to record a boundary (with d's readback and binding)
+      and when to close it; any control change needs separate authority.
 
-   b. An activation record opens before the first write and stays open until
-      a capture confirms the activated state, a reconciled state authorized
-      under c, or that every control the activation tried to change is back
-      as it was (any created ruleset absent, any undo verified). While a
-      record is open, take no new baseline and start no new activation.
+   b. Capture target controls, freeze the signed-commit and any merge-method
+      change shown needed alongside retained protections, and obtain separate
+      activation authority. Immediately before applying, repeat the capture;
+      if both match, save them and those changes in a new open record readable
+      by a successor. If a capture or save fails or is unclear, or the captures
+      differ, stop there without writing any control, report what happened or
+      every difference, and record no boundary (a governs any opened record).
 
-   c. Settle an open prior record by comparing it with a live capture. Any
-      corrective change or acceptance of live drift needs separate authority
-      (the earlier activation authority does not cover it). If changes are
-      authorized, apply only them and confirm the authorized state with an
-      immediate capture. Record and report the outcome, closing the record
-      only when b is met.
+   c. Apply only those authorized changes, stopping further apply writes if one
+      fails or is unclear, and always immediately repeat the capture.
 
-   d. Capture existing target controls. Freeze the intended signed-commit
-      change and any merge-method change that capture shows is still needed,
-      alongside retained protections, and obtain separate activation
-      authority.
+   d. If applying succeeded and a complete post-apply capture equals the
+      pre-apply capture with all and only those changes in effect (apart from
+      `updated_at` on an edited ruleset or server-assigned fields on a created
+      ruleset), record the activation boundary and retain effective target
+      readback for main, signed commits, both merge-method settings, no bypass
+      actors, DCO, and existing PR/check/linear-history/review-thread controls.
+      Bind target-route observations to that configuration. If saving the
+      boundary or readback fails or is unclear, do not undo; update the record
+      if possible and report the match and what failed or was unclear.
 
-   e. Immediately before applying, repeat the capture. If it differs from
-      the first capture, stop without writing, report every difference, and
-      record no boundary.
+   e. If d's match condition is not met, record no boundary. On a failed or
+      unclear post-apply capture, do not undo and capture what is readable.
+      Otherwise, undo only a control this run tried to change that differs from
+      the pre-apply capture solely by that change (with d's allowances):
+      restore an edited ruleset or merge settings to that capture, delete only
+      a ruleset this run created, leave other controls untouched, and stop
+      further undo writes if one fails or is unclear. After any undo attempt,
+      immediately repeat the capture (or what is readable on failure). Update
+      the record if possible and report every error, difference, and
+      unrecovered or unconfirmed state.
 
-   f. If both captures match, before any write, save them and the intended
-      changes in a new open record where a successor can read it.
-
-   g. Apply only those authorized changes and immediately repeat the capture.
-
-   h. If applying succeeded and the post-apply capture equals the pre-apply
-      capture with all and only those changes in effect, apart from
-      `updated_at` on an edited ruleset or server-assigned fields on a
-      created ruleset, record the activation boundary, close the record, and
-      retain effective target readback for main, signed commits, both
-      merge-method settings, no bypass actors, DCO, and the existing
-      PR/check/linear-history/review-thread controls. Bind target-route
-      observations to that effective configuration.
-
-   i. Otherwise, record no boundary. Undo a control this activation tried to
-      change only if the post-apply capture succeeded and shows that control
-      differs from the pre-apply capture solely by that attempted change
-      (with the allowances in h): restore an edited ruleset or repository
-      merge settings to the pre-apply capture, and delete only a ruleset
-      this activation created. Leave every other control untouched.
-
-   j. After any undo attempt, immediately repeat the capture to confirm each
-      restored control matches the pre-apply capture (apart from `updated_at`
-      on a restored ruleset), each deleted ruleset is absent, and every other
-      control matches the post-apply capture. Whether or not an undo ran,
-      record the outcome, report every error, difference, and unrecovered or
-      unconfirmed state, and close the record only when b is met.
+   f. Close the open record only when: (1) d recorded the boundary and
+      readback; (2) e ran, no undo failed or was unclear, and a complete
+      capture (post-undo after an undo, else post-apply) confirms every control
+      this run tried to change matches the pre-apply capture (apart from
+      `updated_at` on a restored ruleset, with no ruleset it created present)
+      and, after any undo, every other control matches the post-apply capture;
+      or (3) the maintainer directs closure under a. Otherwise, or if closing
+      fails or is unclear, leave it open and report why without undoing
+      controls verified in d.
 
 After activation, rejected commits wait. Keep no standing bypass. A route that
 cannot satisfy the accepted requirement pauses along with its claim. An
