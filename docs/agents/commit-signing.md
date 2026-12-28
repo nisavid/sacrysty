@@ -97,12 +97,15 @@ or an agent that commits under a Git identity, or signs with a key, other than
 the contributor's; each is a later named writer. Every merge of a pull request
 that an agent makes needs its own approval, before the activation boundary and
 after it, whatever tool it uses; GitHub's API (`gh` included) and a signed-in
-browser are examples, not the limit. The maintainer, or an agent the maintainer
-has authorized to approve, gives that approval for that particular pull request,
-and may do so through an approving review on GitHub; the authorized agent that
-approves may also make the merge. Neither a review app's automatic approval nor
-a go-ahead from an agent without that authority is enough, and an approving
-review does not become this approval just because GitHub requires or counts it.
+browser are examples, not the limit. For this rule, when an agent sets GitHub
+to merge a pull request automatically (such as by enabling auto-merge), the
+agent makes the merge and needs that approval first. The maintainer, or an
+agent the maintainer has authorized to approve, gives that approval for that
+particular pull request, and may do so through an approving review on GitHub;
+the authorized agent that approves may also make the merge. Neither a review
+app's automatic approval nor a go-ahead from an agent without that authority is
+enough, and an approving review does not become this approval just because
+GitHub requires or counts it.
 This approval rule does not cover a local `git merge`, `git pull`, or rebase
 in a contributor's checkout, and an authorized agent does not give the explicit
 maintainer approval ADR 0006 requires for this source. An agent's use of
