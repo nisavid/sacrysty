@@ -197,14 +197,17 @@ execution. Source preparation uses value-free material and no new dependencies.
       including whether to record a boundary (with d's readback and binding)
       and when to close it; any control change needs separate authority.
 
-   b. Capture target controls, freeze the signed-commit and any merge-method
-      change shown needed alongside retained protections, and obtain separate
-      activation authority, granted for one run at a time. Immediately before
-      applying, repeat a and then repeat the capture; if both captures match,
-      save them and those changes in a new open record readable by a
-      successor. If a capture or save fails or is unclear, or the captures
-      differ, stop there without writing any control, report what happened or
-      every difference, and record no boundary (a governs any opened record).
+   b. Capture target controls, freeze only the signed-commit and any
+      merge-method changes shown needed, confirm those changes would leave
+      main with signed commits, both merge-method settings squash-only, no
+      bypass actors, DCO, and existing PR/check/linear-history/review-thread
+      controls, and obtain separate activation authority, granted for one run
+      at a time. Immediately before applying, repeat a and then repeat the
+      capture; if both captures match, save them and those changes in a new
+      open record readable by a successor. If a capture, confirmation, or save
+      fails or is unclear, or the captures differ, stop there without writing
+      any control, report what happened or every difference, and record no
+      boundary (a governs any opened record).
 
    c. Apply only those authorized changes, stopping further apply writes if one
       fails or is unclear, and always immediately repeat the capture.
@@ -212,12 +215,11 @@ execution. Source preparation uses value-free material and no new dependencies.
    d. If a complete post-apply capture equals the pre-apply capture
       with all and only those changes in effect (apart from
       `updated_at` on an edited ruleset or server-assigned fields on a created
-      ruleset), record the activation boundary and retain effective target
-      readback for main, signed commits, both merge-method settings, no bypass
-      actors, DCO, and existing PR/check/linear-history/review-thread controls.
-      Bind target-route observations to that configuration. If saving the
-      boundary or readback fails or is unclear, do not undo; update the record
-      if possible and report the match and what failed or was unclear.
+      ruleset), record the activation boundary and retain that capture as
+      effective target readback. Bind target-route observations to that
+      configuration. If saving the boundary or readback fails or is unclear,
+      do not undo; update the record if possible and report the match and what
+      failed or was unclear.
 
    e. If d's match condition is not met, record no boundary. On a failed or
       unclear post-apply capture, do not undo and capture what is readable.
