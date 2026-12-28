@@ -92,12 +92,19 @@ def check_documents(documents: dict[str, str]) -> list[str]:
     return problems
 
 
-def main() -> None:
-    root = Path(__file__).resolve().parents[1]
-    documents = {
-        path: (root / path).read_text(encoding="utf-8") for path in DOCUMENT_PATHS
-    }
-    problems = check_documents(documents)
+def main(root: Path | None = None) -> None:
+    base = Path(__file__).resolve().parents[1] if root is None else root
+    documents: dict[str, str] = {}
+    problems: list[str] = []
+    for path in DOCUMENT_PATHS:
+        try:
+            documents[path] = (base / path).read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            problems.append(
+                f"invalid UTF-8 in contribution document {path}: {exc}"
+            )
+    if not problems:
+        problems = check_documents(documents)
     if problems:
         raise SystemExit("\n".join(problems))
     print(

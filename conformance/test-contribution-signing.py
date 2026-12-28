@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""In-memory documentary mutations; no subprocesses or operational consumers."""
+"""Fixture mutations and temp-dir UTF-8 check; no subprocesses or consumers."""
 
 import importlib.util
 import json
 from pathlib import Path
+import tempfile
 import unittest
 
 
@@ -119,6 +120,21 @@ class ContributionDocumentaryTests(unittest.TestCase):
                     CHECKER.check_documents(documents),
                     [f"missing or conflicting source status: {path}"],
                 )
+
+    def test_invalid_utf8_document_reports_its_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path, content in FIXTURE.items():
+                target = root / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            (root / "CONTRIBUTING.md").write_bytes(b"# Contributing\n\xff\xfe\n")
+            with self.assertRaises(SystemExit) as cm:
+                CHECKER.main(root)
+        message = str(cm.exception)
+        self.assertIn("CONTRIBUTING.md", message)
+        self.assertIn("UTF-8", message)
+        self.assertNotIn("missing or empty", message)
 
 
 if __name__ == "__main__":
