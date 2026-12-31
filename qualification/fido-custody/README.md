@@ -145,6 +145,11 @@ A repository above the first recognized one is not protected. If the source is
 nested in a repository that is itself inside another repository, an old result
 in the outer one is still invalidated.
 
+The source's Git directory is not protected when it lies outside the protected
+directories, as it does for a linked worktree, a separate Git directory, or a
+submodule. If a caller names a result path there, the runner deletes an existing
+file at that path, as it does at any other external destination.
+
 Once that validation succeeds, the runner unlinks any existing non-directory
 entry at the result path before source identity, digest, cleanliness,
 architecture, hosted-runner, or implementation preflight. Unlinking replaces
