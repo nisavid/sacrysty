@@ -128,13 +128,21 @@ and copies it to the job summary, including `checks.normal_exit` and
 ## Result destination behavior
 
 A well-formed invocation with available prerequisites and an existing source
-directory resolves the prospective result parent and compares it and its
-existing ancestors, by filesystem identity, with the checkout that encloses the
-source. It rejects a parent inside that checkout, even when the source is a
-subdirectory or the path differs only in case. It then creates the resolved
-parent and repeats the comparison before replacing an existing result. If Git
-does not report a root that encloses the source, the runner protects the source
-directory and every ancestor that holds Git metadata.
+directory resolves the prospective result parent. The runner protects:
+
+- the source directory;
+- the worktree root that Git reports for the source directory; and
+- each directory that holds a `.git` entry, from the source directory up to the
+  first one whose entry Git recognizes as a repository.
+
+The runner rejects a result parent that is, or is inside, a protected directory.
+It compares filesystem identities, so it also rejects a path that differs only
+in case. It then creates the resolved parent and repeats the comparison before
+replacing an existing result.
+
+A repository above the first recognized one is not protected. If the source is
+nested in a repository that is itself inside another repository, an old result
+in the outer one is still invalidated.
 
 Once that validation succeeds, the runner unlinks any existing non-directory
 entry at the result path before source identity, digest, cleanliness,
@@ -149,7 +157,10 @@ Wrong argument counts, unavailable commands, a missing or inaccessible source
 directory, an invalid Python executable selection, an invalid result name,
 an uncreatable result parent, and an existing directory at the result path
 can fail before an old path is invalidated because the runner
-cannot establish or perform the safe file operation. The hosted workflow does
+cannot establish or perform the safe file operation. A rejected result parent
+also leaves an old result in place. If the source directory has no valid
+repository of its own but is inside another repository, that repository is
+protected, so an old result anywhere in it is kept. The hosted workflow does
 not reuse such a path: it binds `RESULT_FILE` to the current job's
 `runner.temp` directory. Direct callers that reuse a destination must satisfy
 the validated invocation conditions above.

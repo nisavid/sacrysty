@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+readonly storage_refusal='result storage must be outside the checkout that encloses the synthetic source'
+
 test_forwarding_python_wrapper_is_rejected_without_execution() {
   local wrapper="$scratch_directory/forwarding-python"
   local marker="$scratch_directory/forwarding-python-ran"
@@ -229,9 +231,7 @@ test_source_contained_result_request_preserves_source() {
     printf 'expected source-contained result storage to be rejected\n' >&2
     return 1
   fi
-  grep -F \
-    'result storage must be outside the synthetic source checkout' \
-    "$output_file" >/dev/null
+  grep -F "$storage_refusal" "$output_file" >/dev/null
   if ! cmp -s "$expected_result" "$existing_result"; then
     printf 'invalid result request deleted or changed a source-contained file\n' >&2
     return 1
@@ -242,9 +242,7 @@ test_source_contained_result_request_preserves_source() {
     printf 'expected missing source-contained result storage to be rejected\n' >&2
     return 1
   fi
-  grep -F \
-    'result storage must be outside the synthetic source checkout' \
-    "$output_file" >/dev/null
+  grep -F "$storage_refusal" "$output_file" >/dev/null
   if [[ -e ${missing_result%/*} ]]; then
     printf 'invalid result request created a directory in the source checkout\n' >&2
     return 1
@@ -317,14 +315,14 @@ test_implementation_blob_check() {
 
 assert_source_refusal() {
   local selected_runner=$1 checkout=$2 reason=$3 result_state=${4:-cleared}
-  local result="$scratch_directory/refusal.json" output="$scratch_directory/refusal.log"
+  local result=${5:-$scratch_directory/refusal.json} output="$scratch_directory/refusal.log"
   printf '{"outcome":"passed","stale":true}\n' >"$result"
   if TMPDIR="$scratch_directory" bash "$selected_runner" "$checkout" "$result" "$(uname -m)" "$python_executable" \
     >"$output" 2>&1; then
     printf 'runner accepted source despite %s\n' "$reason" >&2
     return 1
   fi
-  if [[ $reason == 'result storage must be outside the synthetic source checkout' ]]; then
+  if [[ $reason == "$storage_refusal" ]]; then
     printf '%s\n' "$reason" | cmp - "$output"
   else
     printf '%s. Use a fresh checkout of the pinned revision.\n' "$reason" | cmp - "$output"
@@ -358,10 +356,10 @@ test_nested_source_is_rejected() {
 # The refusal must leave that checkout as it was.
 assert_enclosing_checkout_is_preserved() {
   local checkout=$1 result=$2
-  local reason=${3:-result storage must be outside the synthetic source checkout}
+  local reason=${3:-$storage_refusal} nested=${4:-docs}
   local output="$scratch_directory/enclosing-checkout.log"
   printf 'preserve\n' >"$checkout/sibling-result"
-  if bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+  if bash "$runner" "$checkout/$nested" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
     printf 'expected nested source to be rejected\n' >&2
     return 1
   fi
@@ -407,8 +405,10 @@ test_root_level_result_spares_current_directory() {
 }
 
 test_undiscoverable_checkout_is_preserved() {
-  local kind=$1 checkout="$scratch_directory/undiscoverable-$1" shim="$scratch_directory/undiscoverable-bin"
-  local reason='source directory must be the Git worktree root' PATH=$PATH REAL_GIT
+  local kind=$1 outer="$scratch_directory/undiscoverable-$1" shim="$scratch_directory/undiscoverable-bin"
+  local checkout="$outer/checkout" root_reason='source directory must be the Git worktree root' PATH=$PATH REAL_GIT
+  local reason=$root_reason
+  git init --quiet "$outer"
   git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
   case $kind in
     unreported)
@@ -434,16 +434,41 @@ SH
       mkdir "$checkout.other"
       git -C "$checkout" config core.worktree "$checkout.other"
       ;;
+    redirected-to-source)
+      # Git now accepts the nested source as a root. An empty index gives the
+      # runner a predictable reason to refuse it.
+      rm -- "$checkout/.git/index"
+      git -C "$checkout" config core.worktree "$checkout/docs"
+      reason='source checkout index differs from the pinned commit'
+      ;;
   esac
   assert_enclosing_checkout_is_preserved "$checkout" "$checkout/sibling-result"
   assert_enclosing_checkout_is_preserved "$checkout" "$checkout/missing/result"
-  # An external result must still be invalidated.
-  if [[ -n $scratch_is_enclosed ]]; then
-    assert_source_refusal "$runner" "$checkout/docs" \
-      'result storage must be outside the synthetic source checkout' preserved
+  # A result outside the checkout must still be invalidated, even in an outer
+  # repository. Git places a damaged checkout in the repository that encloses it,
+  # so a result in that repository is preserved instead.
+  if [[ $kind == damaged ]]; then
+    assert_source_refusal "$runner" "$checkout" "$storage_refusal" preserved "$outer/stale.json"
   else
-    assert_source_refusal "$runner" "$checkout/docs" "$reason"
+    assert_source_refusal "$runner" "$checkout" "$root_reason" cleared "$outer/stale.json"
   fi
+  assert_source_refusal "$runner" "$checkout/docs" "$reason"
+}
+
+test_stray_git_entry_does_not_end_boundary() {
+  local kind=$1 checkout="$scratch_directory/stray-$1" nested=docs result
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  case $kind in
+    directory) mkdir "$checkout/docs/.git" ;;
+    file) printf 'not a repository\n' >"$checkout/docs/.git" ;;
+    file-between)
+      printf 'not a repository\n' >"$checkout/docs/.git"
+      nested=docs/adr
+      ;;
+  esac
+  for result in "$checkout/sibling-result" "$checkout/missing/result"; do
+    assert_enclosing_checkout_is_preserved "$checkout" "$result" "$storage_refusal" "$nested"
+  done
 }
 
 test_uncommitted_evidence_is_rejected() {
@@ -510,7 +535,7 @@ test_source_lookup_failures() {
   runner_reason=$reason
   if [[ $kind == nonrepo && -n $scratch_is_enclosed ]]; then
     # The runner ignores this ceiling when it decides where a result may go.
-    runner_reason='result storage must be outside the synthetic source checkout'
+    runner_reason=$storage_refusal
     state=preserved
   fi
   # Prevent Git from discovering a parent repository when TEST_TMPDIR is inside one.
@@ -944,7 +969,8 @@ main() {
     rm -rf -- "$scratch_directory"
   ' EXIT
 
-  # A fixture inside another checkout cannot store a result beside itself.
+  # A fixture without a repository of its own cannot store a result beside itself
+  # when another checkout encloses it.
   local scratch_is_enclosed='' ancestor=$scratch_directory
   while [[ -n $ancestor ]]; do
     ancestor=${ancestor%/*}
@@ -967,8 +993,11 @@ main() {
   test_nested_source_is_rejected
   test_nested_source_result_preserves_enclosing_checkout
   test_root_level_result_spares_current_directory
-  for kind in unreported damaged redirected; do
+  for kind in unreported damaged redirected redirected-to-source; do
     test_undiscoverable_checkout_is_preserved "$kind"
+  done
+  for kind in directory file file-between; do
+    test_stray_git_entry_does_not_end_boundary "$kind"
   done
   test_ambient_git_worktree_cannot_move_boundary
   test_alternate_index_cannot_hide_staged_change

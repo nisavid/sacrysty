@@ -77,6 +77,7 @@ check_result_parent() {
   "$python_executable" -I -S -B - "$resolved_source_root" "$enclosing_source_root" "$1" <<'PY'
 import os
 import pathlib
+import subprocess
 import sys
 
 
@@ -98,22 +99,29 @@ try:
     protected = [os.stat(source)]
     if os.path.isdir(reported_root):
         protected.append(os.stat(reported_root))
-    if len(protected) == 1 or not any(
-        os.path.samestat(protected[-1], path.stat()) for path in ancestry(source)
-    ):
-        # Git reports no root for a damaged or distrusted checkout, and
-        # core.worktree can name an unrelated one. Protect every ancestor that
-        # holds Git metadata instead.
-        protected += [
-            path.stat() for path in ancestry(source) if exists(path / ".git")
-        ]
+    # Git reports no root for a damaged or distrusted checkout, and core.worktree
+    # can name another directory. Also protect each directory that holds a .git
+    # entry, from the source up to the first entry that is a repository.
+    for path in ancestry(source):
+        entry = path / ".git"
+        if not exists(entry):
+            continue
+        protected.append(path.stat())
+        # Without -C, a Git that predates --resolve-git-dir can accept any entry.
+        # Every Git that has -C also has that option, so an older one fails here.
+        if subprocess.run(
+            ["git", "-C", path, "rev-parse", "--resolve-git-dir", entry],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode == 0:
+            break
     for path in ancestry(parent):
         try:
             status = path.stat()
         except FileNotFoundError:
             continue
         if any(os.path.samestat(status, root) for root in protected):
-            sys.exit("result storage must be outside the synthetic source checkout")
+            sys.exit("result storage must be outside the checkout that encloses the synthetic source")
 except OSError:
     sys.exit("cannot establish the result storage boundary")
 PY
