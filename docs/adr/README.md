@@ -15,6 +15,8 @@ conformance changes, threat-model impact, and status.
 
 - [ADR 0005](0005-research-probe-executable-binding.md) binds retained research
   probe execution to sealed verified bytes and preserves historical evidence.
+- [ADR 0006](0006-contribution-signing.md) records prospective GitHub
+  commit-signature acceptance for main; it is not activated.
 
 The provenance handoff links the pre-repository decisions that constrain this
 work.

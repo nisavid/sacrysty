@@ -21,6 +21,11 @@ for the candidate. The owning issue controls acceptance of the complete genesis.
    temporary storage and leaves the candidate's Git objects and refs untouched.
 4. Compare the candidate's claimed behavior with the accepted contracts. Keep
    undefined schemas and operational behavior with their owning decisions.
+5. Before consuming the contribution-signing decision or recording it as
+   settled, load [the contribution-signing procedure](commit-signing.md) and
+   record its reviewed revision. Keep source preparation, final source approval,
+   actual consumer invocation, route qualification, pending-PR disposition, and
+   activation distinct; this consumer link establishes none of those outcomes.
 
 ## Merge and downstream consumption
 
