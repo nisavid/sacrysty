@@ -463,6 +463,10 @@ SH
     assert_source_refusal "$runner" "$checkout" "$root_reason" cleared "$outer/stale.json"
   fi
   assert_source_refusal "$runner" "$checkout/docs" "$reason"
+  if [[ $kind == redirected ]]; then
+    # The worktree that Git reports is protected, even outside the checkout.
+    assert_source_refusal "$runner" "$checkout" "$storage_refusal" preserved "$checkout.other/stale.json"
+  fi
 }
 
 test_stray_git_entry_does_not_end_boundary() {
@@ -491,7 +495,10 @@ test_uncommitted_evidence_is_rejected() {
     return 1
   fi
   grep -F "implementation blob mismatch: $path" "$output" >/dev/null
-  [[ ! -e $scratch_directory/implementation-evidence.json ]]
+  if [[ -e $scratch_directory/implementation-evidence.json ]]; then
+    printf 'refused evidence left a result: %s\n' "$path" >&2
+    return 1
+  fi
   rm -rf -- "$checkout"
 }
 
@@ -550,6 +557,11 @@ test_source_lookup_failures() {
   fi
   # Prevent Git from discovering a parent repository when TEST_TMPDIR is inside one.
   GIT_CEILING_DIRECTORIES="$scratch_directory" assert_source_refusal "$runner" "$checkout" "$runner_reason" "$state"
+  if [[ $kind == nonrepo ]]; then
+    # The source itself is protected, even without a repository.
+    GIT_CEILING_DIRECTORIES="$scratch_directory" assert_source_refusal "$runner" "$checkout" \
+      "$storage_refusal" preserved "$checkout/stale.json"
+  fi
   GIT_CEILING_DIRECTORIES="$scratch_directory" assert_harness_source_refusal "$checkout" "$reason"
 }
 
