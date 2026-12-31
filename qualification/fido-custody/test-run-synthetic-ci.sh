@@ -3,6 +3,10 @@ set -euo pipefail
 
 readonly storage_refusal='result storage must be outside the checkout that encloses the synthetic source'
 
+clone_checkout() {
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$1" "$2"
+}
+
 test_forwarding_python_wrapper_is_rejected_without_execution() {
   local wrapper="$scratch_directory/forwarding-python"
   local marker="$scratch_directory/forwarding-python-ran"
@@ -272,7 +276,7 @@ test_implementation_blob_check() {
   local original replacement
   local -a arguments
 
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$root_directory" "$checkout"
+  clone_checkout "$root_directory" "$checkout"
   if [[ $state == replacement || $state == original ]]; then
     original=$(git -C "$checkout" rev-parse "HEAD:$relative_path")
     { cat "$checkout/$relative_path"; printf '\n'; } >"$checkout.variant"
@@ -383,7 +387,7 @@ assert_enclosing_checkout_is_preserved() {
 test_nested_source_result_preserves_enclosing_checkout() {
   local checkout="$scratch_directory/nested-result-source"
   local alternate="$scratch_directory/NESTED-RESULT-SOURCE"
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  clone_checkout "$source_root" "$checkout"
   assert_enclosing_checkout_is_preserved "$checkout" "$checkout/sibling-result"
   assert_enclosing_checkout_is_preserved "$checkout" "$checkout/missing/result"
   # This result is outside the checkout, but its spelling passes through it.
@@ -415,7 +419,7 @@ test_undiscoverable_checkout_is_preserved() {
   local checkout="$outer/checkout" root_reason='source directory must be the Git worktree root' PATH=$PATH REAL_GIT
   local reason=$root_reason
   git init --quiet "$outer"
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  clone_checkout "$source_root" "$checkout"
   case $kind in
     unreported)
       # Git reports no root for a checkout that it does not trust, for example.
@@ -463,7 +467,7 @@ SH
 
 test_stray_git_entry_does_not_end_boundary() {
   local kind=$1 checkout="$scratch_directory/stray-$1" nested=docs result
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  clone_checkout "$source_root" "$checkout"
   case $kind in
     directory) mkdir "$checkout/docs/.git" ;;
     file) printf 'not a repository\n' >"$checkout/docs/.git" ;;
@@ -479,7 +483,7 @@ test_stray_git_entry_does_not_end_boundary() {
 
 test_uncommitted_evidence_is_rejected() {
   local path=$1 checkout="$scratch_directory/implementation-evidence" output="$scratch_directory/implementation-evidence.log"
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$root_directory" "$checkout"
+  clone_checkout "$root_directory" "$checkout"
   printf '\n# Uncommitted evidence edit.\n' >>"$checkout/$path"
   if TMPDIR="$scratch_directory" bash "$checkout/qualification/fido-custody/run-synthetic-ci.sh" \
     "$source_root" "$scratch_directory/implementation-evidence.json" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
@@ -494,8 +498,8 @@ test_uncommitted_evidence_is_rejected() {
 test_ambient_git_worktree_cannot_move_boundary() {
   local checkout="$scratch_directory/ambient-worktree-source" other="$scratch_directory/ambient-worktree-other"
   local result
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$other"
+  clone_checkout "$source_root" "$checkout"
+  clone_checkout "$source_root" "$other"
   for result in "$checkout/sibling-result" "$checkout/missing/result"; do
     GIT_DIR="$other/.git" GIT_WORK_TREE="$other" \
       assert_enclosing_checkout_is_preserved "$checkout" "$result"
@@ -507,7 +511,7 @@ test_ambient_git_worktree_cannot_move_boundary() {
 test_alternate_index_cannot_hide_staged_change() {
   local checkout="$scratch_directory/alternate-index-source" clean_index="$scratch_directory/clean-index"
   local result="$scratch_directory/alternate-index-result" output="$scratch_directory/alternate-index.log" blob
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  clone_checkout "$source_root" "$checkout"
   cp "$checkout/.git/index" "$clean_index"
   blob=$(printf 'Disposable staged edit.\n' | git -C "$checkout" hash-object -w --stdin)
   git -C "$checkout" update-index --cacheinfo "100644,$blob,README.md"
@@ -551,7 +555,7 @@ test_source_lookup_failures() {
 
 test_git_comparison_failure() {
   local kind=$1 checkout="$scratch_directory/git-$1" reason REAL_GIT
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  clone_checkout "$source_root" "$checkout"
   case $kind in
     index)
       # Git cannot compare a corrupt index. A valid index with staged edits returns 1.
@@ -585,7 +589,7 @@ test_source_checkout_change_is_rejected() {
 
   mkdir -p "$scratch_directory/empty-git-template"
   GIT_TEMPLATE_DIR="$scratch_directory/empty-git-template" \
-    git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+    clone_checkout "$source_root" "$checkout"
   git -C "$checkout" config status.showUntrackedFiles no
   case $kind in
     untracked)
@@ -709,7 +713,7 @@ test_expected_sha256_mismatch_is_rejected() {
   local runner_path=qualification/fido-custody/run-synthetic-ci.sh
   local expected observed fixture_revision
 
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$root_directory" "$checkout"
+  clone_checkout "$root_directory" "$checkout"
   printf -v expected '%064d' 0
   observed=$("$python_executable" -I -S -B - "$checkout/$runner_path" "$source_root/$input" "$expected" <<'PY'
 import hashlib
@@ -740,7 +744,7 @@ test_tracked_source_edits_are_rejected() {
 
   local empty_tree replacement
   mkdir "$disposable_root"
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$controlled_source"
+  clone_checkout "$source_root" "$controlled_source"
   empty_tree=$(git -C "$controlled_source" mktree </dev/null)
   replacement=$(git -C "$controlled_source" -c user.name=Fixture -c user.email=fixture@example.invalid \
     -c commit.gpgSign=false commit-tree "$empty_tree" -m 'test: substitute an empty source tree')
@@ -816,7 +820,7 @@ test_source_change_after_preflight_fails_run() {
   local result_file="$scratch_directory/$kind-after-preflight.json"
   local native_uname expected_arch runner_exit=0
 
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  clone_checkout "$source_root" "$checkout"
   mkdir "$commands"
   if [[ $kind == ignored ]]; then
     mkdir -p "$checkout/.git/info"
