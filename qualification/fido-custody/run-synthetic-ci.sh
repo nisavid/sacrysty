@@ -60,12 +60,77 @@ print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())
 PY
 }
 
+hash_committed_blob() {
+  git --no-replace-objects -C "$implementation_root" cat-file blob "$implementation_revision:$1" |
+    "$python_executable" -I -S -B -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
+}
+
 canonicalize_path() {
   "$python_executable" -I -S -B - "$1" <<'PY'
 import pathlib
 import sys
 
 print(pathlib.Path(sys.argv[1]).resolve(strict=False))
+PY
+}
+
+check_result_parent() {
+  "$python_executable" -I -S -B - "$enclosing_source_root" "$1" <<'PY'
+import os
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+current = pathlib.Path(sys.argv[2])
+try:
+    root_stat = root.stat()
+except OSError:
+    sys.exit("cannot establish source checkout identity")
+while True:
+    try:
+        if os.path.samestat(root_stat, current.stat()):
+            sys.exit("result storage must be outside the synthetic source checkout")
+    except FileNotFoundError:
+        pass
+    except OSError:
+        sys.exit("cannot establish result storage boundary")
+    if current.parent == current:
+        break
+    current = current.parent
+try:
+    if not os.path.samestat(root_stat, root.stat()):
+        sys.exit("source checkout identity changed")
+except OSError:
+    sys.exit("cannot establish source checkout identity")
+PY
+}
+
+check_source_boundary() {
+  "$python_executable" -I -S -B - "$1" "$2" <<'PY'
+import os
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+current = pathlib.Path(sys.argv[2])
+try:
+    root_stat = root.stat()
+    while True:
+        try:
+            (current / ".git").lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            if not os.path.samestat(root_stat, current.stat()):
+                sys.exit("reported source checkout does not match nearest Git metadata")
+            break
+        if current.parent == current:
+            sys.exit("reported source checkout does not enclose source directory")
+        current = current.parent
+    if not os.path.samestat(root_stat, root.stat()):
+        sys.exit("source checkout identity changed")
+except OSError:
+    sys.exit("cannot establish enclosing source checkout boundary")
 PY
 }
 
@@ -287,6 +352,11 @@ main() {
     return 2
   fi
 
+  # Source and implementation checks must inspect the selected checkouts,
+  # not repository objects or an index substituted by the caller.
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_REPLACE_REF_BASE GIT_SHALLOW_FILE
+
   local prerequisite
   for prerequisite in cmp git mkdir od realpath tr uname; do
     if ! command -v "$prerequisite" >/dev/null; then
@@ -304,7 +374,7 @@ main() {
   local implementation_revision workflow_file workflow_file_digest preparation_digest
   local workflow_revision workflow_ref result_parent result_name
   local prospective_result_parent resolved_result_parent resolved_result_file
-  local resolved_source_root
+  local resolved_source_root enclosing_source_root source_ancestor source_parent
   local normal_exit optimized_exit clean_after
 
   if ! python_executable=$(select_native_cpython "$4"); then
@@ -316,6 +386,30 @@ main() {
   implementation_root=$(realpath -- "$script_directory/../..")
 
   resolved_source_root=$(check_source resolve_source_directory "$source_root")
+  enclosing_source_root=$(
+    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_DISCOVERY_ACROSS_FILESYSTEM GIT_INDEX_FILE
+    git -C "$resolved_source_root" rev-parse --show-toplevel 2>/dev/null || :
+  )
+  if [[ -n $enclosing_source_root ]]; then
+    enclosing_source_root=$(canonicalize_path "$enclosing_source_root")
+    check_source_boundary "$enclosing_source_root" "$resolved_source_root"
+  else
+    # A failed Git lookup is not proof that a checkout does not exist. Only
+    # invalidate external results after checking every accessible ancestor.
+    source_ancestor=$resolved_source_root
+    while :; do
+      if [[ ! -r $source_ancestor || ! -x $source_ancestor || -e $source_ancestor/.git || -L $source_ancestor/.git ||
+        ( -e $source_ancestor/HEAD && -d $source_ancestor/objects ) ]]; then
+        printf 'cannot establish enclosing source checkout boundary. %s\n' "$checkout_guidance" >&2
+        return 1
+      fi
+      source_parent=${source_ancestor%/*}
+      [[ -n $source_parent ]] || source_parent=/
+      [[ $source_parent != "$source_ancestor" ]] || break
+      source_ancestor=$source_parent
+    done
+    enclosing_source_root=$resolved_source_root
+  fi
 
   if [[ $result_file == */* ]]; then
     result_parent=${result_file%/*}
@@ -329,18 +423,10 @@ main() {
   fi
 
   prospective_result_parent=$(canonicalize_path "$result_parent")
-  if [[ $prospective_result_parent == "$resolved_source_root" ||
-    $prospective_result_parent == "$resolved_source_root"/* ]]; then
-    printf 'result storage must be outside the synthetic source checkout\n' >&2
-    exit 1
-  fi
-  mkdir -p "$result_parent"
-  resolved_result_parent=$(cd "$result_parent" && pwd -P)
-  if [[ $resolved_result_parent == "$resolved_source_root" ||
-    $resolved_result_parent == "$resolved_source_root"/* ]]; then
-    printf 'result storage must be outside the synthetic source checkout\n' >&2
-    exit 1
-  fi
+  check_result_parent "$prospective_result_parent"
+  mkdir -p "$prospective_result_parent"
+  resolved_result_parent=$(cd "$prospective_result_parent" && pwd -P)
+  check_result_parent "$resolved_result_parent"
   resolved_result_file="$resolved_result_parent/$result_name"
   invalidate_result_entry "$resolved_result_file"
 
@@ -385,8 +471,16 @@ main() {
     printf 'workflow file is unavailable in the implementation checkout\n' >&2
     exit 1
   fi
-  workflow_file_digest=$(hash_file "$workflow_file")
-  preparation_digest=$(hash_file "$script_directory/preparation-2026-09-16.md")
+  local evidence_path
+  for evidence_path in .github/workflows/fido-custody-qualification.yml qualification/fido-custody/preparation-2026-09-16.md; do
+    if ! git --no-replace-objects -C "$implementation_root" cat-file blob "$implementation_revision:$evidence_path" |
+      cmp -s - "$implementation_root/$evidence_path"; then
+      printf 'implementation blob mismatch: %s\n' "$evidence_path" >&2
+      return 1
+    fi
+  done
+  workflow_file_digest=$(hash_committed_blob .github/workflows/fido-custody-qualification.yml)
+  preparation_digest=$(hash_committed_blob qualification/fido-custody/preparation-2026-09-16.md)
   workflow_revision=${SACRYSTY_WORKFLOW_SHA:-$implementation_revision}
   workflow_ref=${SACRYSTY_WORKFLOW_REF:-local}
   if [[ -n ${SACRYSTY_WORKFLOW_SHA:-} && $implementation_revision != "$workflow_revision" ]]; then
@@ -407,7 +501,7 @@ main() {
   optimized_exit=$?
   set -e
 
-  if check_source verify_source_checkout; then
+  if check_source read_source_revision >/dev/null && check_source verify_source_checkout; then
     clean_after=true
   else
     clean_after=false

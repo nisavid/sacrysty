@@ -40,10 +40,16 @@ test_ambient_python_packages_are_excluded() {
   local adapters_marker="$scratch_directory/ambient-adapters-ran"
   local conformance_marker="$scratch_directory/ambient-conformance-ran"
   local sitecustomize_marker="$scratch_directory/ambient-sitecustomize-ran"
+  local child_marker="$scratch_directory/ambient-child-module-ran"
   local result_file="$scratch_directory/ambient-python-result.json"
   local disposable_root="$scratch_directory/ambient-python-tmp"
 
   mkdir -p "$ambient_root/adapters" "$ambient_root/conformance" "$disposable_root"
+  cat >"$ambient_root/pathlib.py" <<'PY'
+import os
+open(os.environ["SACRYSTY_CHILD_MODULE_MARKER"], "w").close()
+raise RuntimeError("caller working directory was imported")
+PY
   cat >"$ambient_root/sitecustomize.py" <<'PY'
 import os
 import pathlib
@@ -73,18 +79,20 @@ PY
   cp "$source_root/conformance/test_support.py" \
     "$ambient_root/conformance/test_support.py"
 
-  PYTHONPATH="$ambient_root" \
+  (cd "$ambient_root" && PYTHONPATH="$ambient_root" \
     SACRYSTY_ADAPTERS_MARKER="$adapters_marker" \
     SACRYSTY_CONFORMANCE_MARKER="$conformance_marker" \
     SACRYSTY_SITECUSTOMIZE_MARKER="$sitecustomize_marker" \
+    SACRYSTY_CHILD_MODULE_MARKER="$child_marker" \
     TMPDIR="$disposable_root" \
-    bash "$runner" "$source_root" "$result_file" "$(uname -m)" "$python_executable"
+    bash "$runner" "$source_root" "$result_file" "$(uname -m)" "$python_executable")
 
   local marker
   for marker in \
     "$adapters_marker" \
     "$conformance_marker" \
-    "$sitecustomize_marker"; do
+    "$sitecustomize_marker" \
+    "$child_marker"; do
     if [[ -e $marker ]]; then
       printf 'ambient Python startup or package code ran: %s\n' "$marker" >&2
       return 1
@@ -260,7 +268,11 @@ assert_source_refusal() {
     printf 'runner accepted source despite %s\n' "$reason" >&2
     return 1
   fi
-  printf '%s. Use a fresh checkout of the pinned revision.\n' "$reason" | cmp - "$output"
+  if [[ $reason == 'result storage must be outside the synthetic source checkout' ]]; then
+    printf '%s\n' "$reason" | cmp - "$output"
+  else
+    printf '%s. Use a fresh checkout of the pinned revision.\n' "$reason" | cmp - "$output"
+  fi
   if [[ $result_state == preserved ]]; then
     printf '{"outcome":"passed","stale":true}\n' | cmp - "$result"
   else
@@ -286,8 +298,142 @@ test_nested_source_is_rejected() {
   assert_harness_source_refusal "$checkout" "$reason" "$scratch_directory/missing"
 }
 
+test_nested_source_result_preserves_enclosing_checkout() {
+  local checkout="$scratch_directory/nested-result-source"
+  local result="$checkout/sibling-result" output="$scratch_directory/nested-result.log"
+  local alternate="$scratch_directory/NESTED-RESULT-SOURCE"
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  printf 'preserve\n' >"$result"
+  if bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'expected nested source to be rejected\n' >&2
+    return 1
+  fi
+  printf 'preserve\n' | cmp - "$result"
+  if bash "$runner" "$checkout/docs" "$checkout/missing/result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'expected nested source to be rejected\n' >&2
+    return 1
+  fi
+  [[ ! -e $checkout/missing ]]
+  if bash "$runner" "$checkout/docs" "$checkout/missing/../../outside/result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'expected nested source to be rejected\n' >&2
+    return 1
+  fi
+  [[ ! -e $checkout/missing ]]
+  if [[ -d $alternate && $alternate -ef $checkout ]]; then
+    if bash "$runner" "$checkout/docs" "$alternate/sibling-result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+      printf 'expected case-variant checkout result to be rejected\n' >&2
+      return 1
+    fi
+    printf 'preserve\n' | cmp - "$result"
+    if bash "$runner" "$checkout/docs" "$alternate/case-created/result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+      printf 'expected case-variant checkout path to be rejected\n' >&2
+      return 1
+    fi
+    [[ ! -e $checkout/case-created ]]
+  fi
+}
+
+test_uncommitted_evidence_is_rejected() {
+  local path=$1 checkout="$scratch_directory/implementation-evidence" output="$scratch_directory/implementation-evidence.log"
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$root_directory" "$checkout"
+  printf '\n# Uncommitted evidence edit.\n' >>"$checkout/$path"
+  if TMPDIR="$scratch_directory" bash "$checkout/qualification/fido-custody/run-synthetic-ci.sh" \
+    "$source_root" "$scratch_directory/implementation-evidence.json" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'expected uncommitted evidence to be rejected: %s\n' "$path" >&2
+    return 1
+  fi
+  grep -F "implementation blob mismatch: $path" "$output" >/dev/null
+  rm -rf "$checkout"
+}
+
+test_unknown_checkout_boundary_preserves_sibling() {
+  local checkout="$scratch_directory/unknown-boundary-source" shim="$scratch_directory/unknown-boundary-bin"
+  local result="$checkout/sibling-result" output="$scratch_directory/unknown-boundary.log" real_git
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  mkdir "$shim"
+  real_git=$(type -P git)
+  cat >"$shim/git" <<'SH'
+#!/bin/sh
+for arg do
+  if [ "$arg" = --show-toplevel ]; then exit 128; fi
+done
+exec "$SACRYSTY_REAL_GIT" "$@"
+SH
+  chmod +x "$shim/git"
+  printf 'preserve\n' >"$result"
+  if PATH="$shim:$PATH" SACRYSTY_REAL_GIT="$real_git" bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'expected unknown checkout boundary to be rejected\n' >&2
+    return 1
+  fi
+  grep -F 'cannot establish enclosing source checkout boundary' "$output" >/dev/null
+  printf 'preserve\n' | cmp - "$result"
+  chmod a-x "$checkout/.git"
+  if PATH="$shim:$PATH" SACRYSTY_REAL_GIT="$real_git" bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    chmod u+x "$checkout/.git"
+    printf 'expected inaccessible checkout metadata to be rejected\n' >&2
+    return 1
+  fi
+  chmod u+x "$checkout/.git"
+  grep -F 'cannot establish enclosing source checkout boundary' "$output" >/dev/null
+  printf 'preserve\n' | cmp - "$result"
+  mv "$checkout/.git/HEAD" "$scratch_directory/saved-HEAD"
+  if PATH="$shim:$PATH" SACRYSTY_REAL_GIT="$real_git" bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    mv "$scratch_directory/saved-HEAD" "$checkout/.git/HEAD"
+    printf 'expected incomplete checkout metadata to be rejected\n' >&2
+    return 1
+  fi
+  mv "$scratch_directory/saved-HEAD" "$checkout/.git/HEAD"
+  grep -F 'cannot establish enclosing source checkout boundary' "$output" >/dev/null
+  printf 'preserve\n' | cmp - "$result"
+  [[ ! -e $checkout/missing ]]
+}
+
+test_unrelated_git_worktree_preserves_sibling() {
+  local checkout="$scratch_directory/unrelated-checkout-source" other="$scratch_directory/unrelated-checkout-other"
+  local result="$checkout/sibling-result" output="$scratch_directory/unrelated-checkout.log"
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$other"
+  printf 'preserve\n' >"$result"
+  if GIT_DIR="$other/.git" GIT_WORK_TREE="$other" bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'expected unrelated Git worktree to be rejected\n' >&2
+    return 1
+  fi
+  grep -F 'result storage must be outside the synthetic source checkout' "$output" >/dev/null
+  printf 'preserve\n' | cmp - "$result"
+  if GIT_DIR="$other/.git" GIT_WORK_TREE="$other" bash "$runner" "$checkout/docs" "$checkout/missing/result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'expected unrelated Git worktree to be rejected\n' >&2
+    return 1
+  fi
+  [[ ! -e $checkout/missing ]]
+  if GIT_DIR="$checkout/.git" GIT_WORK_TREE="$checkout/docs" bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'expected narrowed Git worktree to be rejected\n' >&2
+    return 1
+  fi
+  printf 'preserve\n' | cmp - "$result"
+  if GIT_DIR="$checkout/.git" GIT_WORK_TREE="$checkout/docs" bash "$runner" "$checkout/docs" "$checkout/missing/result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'expected narrowed Git worktree to be rejected\n' >&2
+    return 1
+  fi
+  [[ ! -e $checkout/missing ]]
+}
+
+test_alternate_index_cannot_hide_staged_change() {
+  local checkout="$scratch_directory/alternate-index-source" clean_index="$scratch_directory/clean-index"
+  local result="$scratch_directory/alternate-index-result" output="$scratch_directory/alternate-index.log" blob
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  cp "$checkout/.git/index" "$clean_index"
+  blob=$(printf 'Disposable staged edit.\n' | git -C "$checkout" hash-object -w --stdin)
+  git -C "$checkout" update-index --cacheinfo "100644,$blob,README.md"
+  if GIT_INDEX_FILE="$clean_index" bash "$runner" "$checkout" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'runner accepted a staged change hidden by an alternate index\n' >&2
+    return 1
+  fi
+  grep -F 'source checkout index differs from the pinned commit' "$output" >/dev/null
+  [[ ! -e $result ]]
+}
+
 test_source_lookup_failures() {
-  local kind=$1 checkout="$scratch_directory/lookup-$1" reason state=preserved
+  local kind=$1 checkout="$scratch_directory/lookup-$1" reason runner_reason state=preserved ancestor
   case $kind in
     missing) reason='source root must name an existing directory' ;;
     file)
@@ -305,8 +451,30 @@ test_source_lookup_failures() {
       state=cleared
       ;;
   esac
+  runner_reason=$reason
+  if [[ $kind == nonrepo ]]; then
+    if (unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_DISCOVERY_ACROSS_FILESYSTEM GIT_INDEX_FILE; git -C "$checkout" rev-parse --show-toplevel >/dev/null 2>&1); then
+      runner_reason='result storage must be outside the synthetic source checkout'
+      state=preserved
+    else
+    # A sandbox can supply an empty .git entry above its writable root. It is
+    # indistinguishable from damaged metadata and therefore makes the runner's
+    # enclosing boundary unknown, even when Git's configured ceiling hides it.
+    ancestor=$checkout
+    while :; do
+      if [[ -e $ancestor/.git || -L $ancestor/.git ]]; then
+        runner_reason='cannot establish enclosing source checkout boundary'
+        state=preserved
+        break
+      fi
+      [[ $ancestor != / ]] || break
+      ancestor=${ancestor%/*}
+      [[ -n $ancestor ]] || ancestor=/
+    done
+    fi
+  fi
   # Prevent Git from discovering a parent repository when TEST_TMPDIR is inside one.
-  GIT_CEILING_DIRECTORIES="$scratch_directory" assert_source_refusal "$runner" "$checkout" "$reason" "$state"
+  GIT_CEILING_DIRECTORIES="$scratch_directory" assert_source_refusal "$runner" "$checkout" "$runner_reason" "$state"
   GIT_CEILING_DIRECTORIES="$scratch_directory" assert_harness_source_refusal "$checkout" "$reason"
 }
 
@@ -601,6 +769,14 @@ if [ "$#" -eq 1 ] && [ "$1" = -m ]; then
         git -C "$SACRYSTY_POSTRUN_SOURCE" hash-object -w --stdin)
       git -C "$SACRYSTY_POSTRUN_SOURCE" update-index --cacheinfo "100644,$blob,README.md"
       ;;
+    head)
+      old=$(git -C "$SACRYSTY_POSTRUN_SOURCE" rev-parse HEAD)
+      tree=$(git -C "$SACRYSTY_POSTRUN_SOURCE" rev-parse 'HEAD^{tree}')
+      commit=$(printf 'same tree, different revision\n' | git -C "$SACRYSTY_POSTRUN_SOURCE" -c user.name=Fixture -c user.email=fixture@example.invalid commit-tree "$tree")
+      [ "$commit" != "$old" ]
+      [ "$(git -C "$SACRYSTY_POSTRUN_SOURCE" rev-parse "$commit^{tree}")" = "$tree" ]
+      git -C "$SACRYSTY_POSTRUN_SOURCE" update-ref HEAD "$commit"
+      ;;
   esac
 fi
 exec "$SACRYSTY_POSTRUN_UNAME" "$@"
@@ -634,7 +810,7 @@ test_successful_candidate_run_records_observations() {
   mkdir "$disposable_root"
   TMPDIR="$disposable_root" \
     bash "$runner" "$source_root" "$result_file" "$(uname -m)" "$python_executable"
-  "$python_executable" -I -S -B - "$result_file" "$workflow_file" "$source_root" "$python_executable" "$source_revision" <<'PY'
+  "$python_executable" -I -S -B - "$result_file" "$workflow_file" "$source_root" "$python_executable" "$source_revision" "${source_inputs[@]}" <<'PY'
 import hashlib
 import json
 import pathlib
@@ -646,15 +822,7 @@ source_root = pathlib.Path(sys.argv[3])
 selected_python = pathlib.Path(sys.argv[4]).resolve(strict=True)
 result = json.loads(result_path.read_text(encoding="utf-8"))
 expected_workflow_digest = hashlib.sha256(workflow_path.read_bytes()).hexdigest()
-expected_inputs = {
-    "adapters/fido_custody.py",
-    "adapters/fido-custody-v1.md",
-    "conformance/check-fido-custody.py",
-    "conformance/test_support.py",
-    "sacrysty_runtime/__init__.py",
-    "sacrysty_runtime/process_groups.py",
-    "sacrysty_runtime/strict_json.py",
-}
+expected_inputs = set(sys.argv[6:])
 assert set(result["source"]["sha256"]) == expected_inputs
 for relative_path in expected_inputs:
     expected_digest = hashlib.sha256((source_root / relative_path).read_bytes()).hexdigest()
@@ -748,6 +916,12 @@ main() {
     test_source_lookup_failures "$kind"
   done
   test_nested_source_is_rejected
+  test_nested_source_result_preserves_enclosing_checkout
+  test_unknown_checkout_boundary_preserves_sibling
+  test_unrelated_git_worktree_preserves_sibling
+  test_alternate_index_cannot_hide_staged_change
+  test_uncommitted_evidence_is_rejected .github/workflows/fido-custody-qualification.yml
+  test_uncommitted_evidence_is_rejected qualification/fido-custody/preparation-2026-09-16.md
   for kind in index tree; do
     test_git_comparison_failure "$kind"
   done
@@ -779,6 +953,7 @@ main() {
   done
   test_source_change_after_preflight_fails_run ignored
   test_source_change_after_preflight_fails_run index
+  test_source_change_after_preflight_fails_run head
   test_successful_candidate_run_records_observations
   printf 'fido custody qualification runner tests passed\n'
 }

@@ -118,10 +118,13 @@ and copies it to the job summary, including `checks.normal_exit` and
 ## Result destination behavior
 
 A well-formed invocation with available prerequisites and an existing source
-directory compares the prospective result parent’s resolved path with the
-checkout path. It rejects a matching path or a child of that path. It then
-creates the parent using the caller’s spelling and repeats the comparison
-using the parent’s physical path before replacing an existing result.
+directory compares the existing ancestors of the resolved prospective result
+parent with the enclosing checkout's filesystem identity. It rejects a parent
+inside that checkout, including one reached through a case variant. It creates
+the resolved parent and repeats the identity check before replacing a result.
+If Git cannot establish the enclosing checkout and an ancestor contains Git
+metadata or cannot be inspected, the runner refuses without changing the result.
+It also refuses if Git reports a worktree that does not enclose the source.
 
 Once that validation succeeds, the runner unlinks any existing non-directory
 entry at the result path before source identity, digest, cleanliness,
@@ -133,7 +136,8 @@ destination. A completed attempt still replaces its result atomically through
 a same-directory temporary file.
 
 Wrong argument counts, unavailable commands, a missing or inaccessible source
-directory, an invalid Python executable selection, an invalid result name,
+directory, an unresolved checkout boundary, an invalid Python executable
+selection, an invalid result name,
 an uncreatable result parent, and an existing directory at the result path
 can fail before an old path is invalidated because the runner
 cannot establish or perform the safe file operation. The hosted workflow does
