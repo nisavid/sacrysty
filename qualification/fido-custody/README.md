@@ -22,7 +22,8 @@ worker, or any custody or production path.
 - [`test-run-synthetic-ci.sh`](test-run-synthetic-ci.sh) exercises the runner's
   import, result-invalidation, rejection, and failure-propagation boundaries
   before the workflow relies on a direct result. It also shows that the
-  checker's children ignore modules in the caller's working directory.
+  checker's inline children that write markers ignore one competing module in
+  the caller's working directory.
 
 The workflow and runner are the executable authority for the current source
 selection. The result emitted by a particular run records the implementation,
