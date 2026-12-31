@@ -51,10 +51,12 @@ index, and files on disk with the pin. Each source refusal gives the reason
 and the fresh-checkout instruction. A failed Git comparison or tree read
 has its own diagnostic. The runner checks each tracked entry's type,
 mode, and bytes and rejects extra entries, including empty directories and
-ignored bytecode caches. Git ignore rules, index flags, and replacement refs
-cannot hide these changes. After both modes finish, the runner checks the
-index and files on disk again. A change at that point produces a failed
-result with `clean_after` set to `false`, even when both checker exits are zero.
+ignored bytecode caches. Git ignore rules, index flags, replacement refs, and
+an alternate index, object store, or worktree set in the environment cannot
+hide these changes. After both modes finish, the runner checks the revision,
+index, and files on disk again. A change at that point, including a move to
+another commit with the same tree, produces a failed result with `clean_after`
+set to `false`, even when both checker exits are zero.
 
 The result records the seven SHA-256 entries that passed preflight. The
 harness independently hashes those files and reads the expected revision
@@ -93,9 +95,10 @@ The workflow checks out its own implementation revision separately from the
 frozen source. Before running its tests, the harness compares its script bytes
 with the harness blob at the workflow revision (the implementation checkout's
 `HEAD` for local runs). The runner likewise compares its own script bytes with
-the blob at the implementation commit it records. Both comparisons read the
-original Git objects even when the checkout has replacement refs. A staged or
-unstaged edit to the executing script fails this check.
+the blob at the implementation commit it records, and does the same for the
+workflow file and the preparation report before it records their digests. These
+comparisons read the original Git objects even when the checkout has
+replacement refs. An uncommitted edit to any of these files fails the check.
 
 The workflow runs the behavioral harness with a writable `TEST_TMPDIR`
 relative to the job's temporary directory. The harness resolves its scratch
@@ -118,13 +121,13 @@ and copies it to the job summary, including `checks.normal_exit` and
 ## Result destination behavior
 
 A well-formed invocation with available prerequisites and an existing source
-directory compares the existing ancestors of the resolved prospective result
-parent with the enclosing checkout's filesystem identity. It rejects a parent
-inside that checkout, including one reached through a case variant. It creates
-the resolved parent and repeats the identity check before replacing a result.
-If Git cannot establish the enclosing checkout and an ancestor contains Git
-metadata or cannot be inspected, the runner refuses without changing the result.
-It also refuses if Git reports a worktree that does not enclose the source.
+directory resolves the prospective result parent and compares it and its
+existing ancestors, by filesystem identity, with the checkout that encloses the
+source. It rejects a parent inside that checkout, even when the source is a
+subdirectory or the path differs only in case. It then creates the resolved
+parent and repeats the comparison before replacing an existing result. If Git
+does not report a root that encloses the source, the runner protects the source
+directory and every ancestor that holds Git metadata.
 
 Once that validation succeeds, the runner unlinks any existing non-directory
 entry at the result path before source identity, digest, cleanliness,
@@ -136,8 +139,7 @@ destination. A completed attempt still replaces its result atomically through
 a same-directory temporary file.
 
 Wrong argument counts, unavailable commands, a missing or inaccessible source
-directory, an unresolved checkout boundary, an invalid Python executable
-selection, an invalid result name,
+directory, an invalid Python executable selection, an invalid result name,
 an uncreatable result parent, and an existing directory at the result path
 can fail before an old path is invalidated because the runner
 cannot establish or perform the safe file operation. The hosted workflow does

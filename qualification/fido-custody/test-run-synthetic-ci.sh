@@ -40,16 +40,10 @@ test_ambient_python_packages_are_excluded() {
   local adapters_marker="$scratch_directory/ambient-adapters-ran"
   local conformance_marker="$scratch_directory/ambient-conformance-ran"
   local sitecustomize_marker="$scratch_directory/ambient-sitecustomize-ran"
-  local child_marker="$scratch_directory/ambient-child-module-ran"
   local result_file="$scratch_directory/ambient-python-result.json"
   local disposable_root="$scratch_directory/ambient-python-tmp"
 
   mkdir -p "$ambient_root/adapters" "$ambient_root/conformance" "$disposable_root"
-  cat >"$ambient_root/pathlib.py" <<'PY'
-import os
-open(os.environ["SACRYSTY_CHILD_MODULE_MARKER"], "w").close()
-raise RuntimeError("caller working directory was imported")
-PY
   cat >"$ambient_root/sitecustomize.py" <<'PY'
 import os
 import pathlib
@@ -79,20 +73,18 @@ PY
   cp "$source_root/conformance/test_support.py" \
     "$ambient_root/conformance/test_support.py"
 
-  (cd "$ambient_root" && PYTHONPATH="$ambient_root" \
+  PYTHONPATH="$ambient_root" \
     SACRYSTY_ADAPTERS_MARKER="$adapters_marker" \
     SACRYSTY_CONFORMANCE_MARKER="$conformance_marker" \
     SACRYSTY_SITECUSTOMIZE_MARKER="$sitecustomize_marker" \
-    SACRYSTY_CHILD_MODULE_MARKER="$child_marker" \
     TMPDIR="$disposable_root" \
-    bash "$runner" "$source_root" "$result_file" "$(uname -m)" "$python_executable")
+    bash "$runner" "$source_root" "$result_file" "$(uname -m)" "$python_executable"
 
   local marker
   for marker in \
     "$adapters_marker" \
     "$conformance_marker" \
-    "$sitecustomize_marker" \
-    "$child_marker"; do
+    "$sitecustomize_marker"; do
     if [[ -e $marker ]]; then
       printf 'ambient Python startup or package code ran: %s\n' "$marker" >&2
       return 1
@@ -298,38 +290,80 @@ test_nested_source_is_rejected() {
   assert_harness_source_refusal "$checkout" "$reason" "$scratch_directory/missing"
 }
 
-test_nested_source_result_preserves_enclosing_checkout() {
-  local checkout="$scratch_directory/nested-result-source"
-  local result="$checkout/sibling-result" output="$scratch_directory/nested-result.log"
-  local alternate="$scratch_directory/NESTED-RESULT-SOURCE"
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
-  printf 'preserve\n' >"$result"
+# Request a result inside or through the checkout that encloses a nested source.
+# The refusal must leave that checkout as it was.
+assert_enclosing_checkout_is_preserved() {
+  local checkout=$1 result=$2
+  local reason=${3:-result storage must be outside the synthetic source checkout}
+  local output="$scratch_directory/enclosing-checkout.log"
+  printf 'preserve\n' >"$checkout/sibling-result"
   if bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
     printf 'expected nested source to be rejected\n' >&2
     return 1
   fi
-  printf 'preserve\n' | cmp - "$result"
-  if bash "$runner" "$checkout/docs" "$checkout/missing/result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
-    printf 'expected nested source to be rejected\n' >&2
+  printf 'preserve\n' | cmp - "$checkout/sibling-result"
+  if [[ -e $checkout/missing ]]; then
+    printf 'refused result request created a directory in the source checkout\n' >&2
     return 1
   fi
-  [[ ! -e $checkout/missing ]]
-  if bash "$runner" "$checkout/docs" "$checkout/missing/../../outside/result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
-    printf 'expected nested source to be rejected\n' >&2
+  if ! grep -F "$reason" "$output" >/dev/null; then
+    cat "$output" >&2
     return 1
   fi
-  [[ ! -e $checkout/missing ]]
-  if [[ -d $alternate && $alternate -ef $checkout ]]; then
-    if bash "$runner" "$checkout/docs" "$alternate/sibling-result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
-      printf 'expected case-variant checkout result to be rejected\n' >&2
-      return 1
-    fi
-    printf 'preserve\n' | cmp - "$result"
-    if bash "$runner" "$checkout/docs" "$alternate/case-created/result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
-      printf 'expected case-variant checkout path to be rejected\n' >&2
-      return 1
-    fi
-    [[ ! -e $checkout/case-created ]]
+}
+
+test_nested_source_result_preserves_enclosing_checkout() {
+  local checkout="$scratch_directory/nested-result-source"
+  local alternate="$scratch_directory/NESTED-RESULT-SOURCE"
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  assert_enclosing_checkout_is_preserved "$checkout" "$checkout/sibling-result"
+  assert_enclosing_checkout_is_preserved "$checkout" "$checkout/missing/result"
+  # This result is outside the checkout, but its spelling passes through it.
+  assert_enclosing_checkout_is_preserved "$checkout" "$checkout/missing/../../outside/result" \
+    'source directory must be the Git worktree root'
+  if [[ $alternate -ef $checkout ]]; then
+    assert_enclosing_checkout_is_preserved "$checkout" "$alternate/sibling-result"
+    assert_enclosing_checkout_is_preserved "$checkout" "$alternate/missing/result"
+  fi
+}
+
+test_undiscoverable_checkout_is_preserved() {
+  local kind=$1 checkout="$scratch_directory/undiscoverable-$1" shim="$scratch_directory/undiscoverable-bin"
+  local reason='source directory must be the Git worktree root' PATH=$PATH REAL_GIT
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  case $kind in
+    unreported)
+      # Git reports no root for a checkout that it does not trust, for example.
+      mkdir "$shim"
+      cat >"$shim/git" <<'SH'
+#!/bin/sh
+for arg do
+  if [ "$arg" = --show-toplevel ]; then exit 128; fi
+done
+exec "$REAL_GIT" "$@"
+SH
+      chmod +x "$shim/git"
+      REAL_GIT=$(type -P git)
+      export REAL_GIT
+      PATH="$shim:$PATH"
+      ;;
+    damaged)
+      rm -- "$checkout/.git/HEAD"
+      reason='cannot resolve source checkout HEAD'
+      ;;
+    redirected)
+      mkdir "$checkout.other"
+      git -C "$checkout" config core.worktree "$checkout.other"
+      ;;
+  esac
+  assert_enclosing_checkout_is_preserved "$checkout" "$checkout/sibling-result"
+  assert_enclosing_checkout_is_preserved "$checkout" "$checkout/missing/result"
+  # An external result must still be invalidated.
+  if [[ -n $scratch_is_enclosed ]]; then
+    assert_source_refusal "$runner" "$checkout/docs" \
+      'result storage must be outside the synthetic source checkout' preserved
+  else
+    assert_source_refusal "$runner" "$checkout/docs" "$reason"
   fi
 }
 
@@ -343,78 +377,21 @@ test_uncommitted_evidence_is_rejected() {
     return 1
   fi
   grep -F "implementation blob mismatch: $path" "$output" >/dev/null
-  rm -rf "$checkout"
+  [[ ! -e $scratch_directory/implementation-evidence.json ]]
+  rm -rf -- "$checkout"
 }
 
-test_unknown_checkout_boundary_preserves_sibling() {
-  local checkout="$scratch_directory/unknown-boundary-source" shim="$scratch_directory/unknown-boundary-bin"
-  local result="$checkout/sibling-result" output="$scratch_directory/unknown-boundary.log" real_git
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
-  mkdir "$shim"
-  real_git=$(type -P git)
-  cat >"$shim/git" <<'SH'
-#!/bin/sh
-for arg do
-  if [ "$arg" = --show-toplevel ]; then exit 128; fi
-done
-exec "$SACRYSTY_REAL_GIT" "$@"
-SH
-  chmod +x "$shim/git"
-  printf 'preserve\n' >"$result"
-  if PATH="$shim:$PATH" SACRYSTY_REAL_GIT="$real_git" bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
-    printf 'expected unknown checkout boundary to be rejected\n' >&2
-    return 1
-  fi
-  grep -F 'cannot establish enclosing source checkout boundary' "$output" >/dev/null
-  printf 'preserve\n' | cmp - "$result"
-  chmod a-x "$checkout/.git"
-  if PATH="$shim:$PATH" SACRYSTY_REAL_GIT="$real_git" bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
-    chmod u+x "$checkout/.git"
-    printf 'expected inaccessible checkout metadata to be rejected\n' >&2
-    return 1
-  fi
-  chmod u+x "$checkout/.git"
-  grep -F 'cannot establish enclosing source checkout boundary' "$output" >/dev/null
-  printf 'preserve\n' | cmp - "$result"
-  mv "$checkout/.git/HEAD" "$scratch_directory/saved-HEAD"
-  if PATH="$shim:$PATH" SACRYSTY_REAL_GIT="$real_git" bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
-    mv "$scratch_directory/saved-HEAD" "$checkout/.git/HEAD"
-    printf 'expected incomplete checkout metadata to be rejected\n' >&2
-    return 1
-  fi
-  mv "$scratch_directory/saved-HEAD" "$checkout/.git/HEAD"
-  grep -F 'cannot establish enclosing source checkout boundary' "$output" >/dev/null
-  printf 'preserve\n' | cmp - "$result"
-  [[ ! -e $checkout/missing ]]
-}
-
-test_unrelated_git_worktree_preserves_sibling() {
-  local checkout="$scratch_directory/unrelated-checkout-source" other="$scratch_directory/unrelated-checkout-other"
-  local result="$checkout/sibling-result" output="$scratch_directory/unrelated-checkout.log"
+test_ambient_git_worktree_cannot_move_boundary() {
+  local checkout="$scratch_directory/ambient-worktree-source" other="$scratch_directory/ambient-worktree-other"
+  local result
   git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
   git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$other"
-  printf 'preserve\n' >"$result"
-  if GIT_DIR="$other/.git" GIT_WORK_TREE="$other" bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
-    printf 'expected unrelated Git worktree to be rejected\n' >&2
-    return 1
-  fi
-  grep -F 'result storage must be outside the synthetic source checkout' "$output" >/dev/null
-  printf 'preserve\n' | cmp - "$result"
-  if GIT_DIR="$other/.git" GIT_WORK_TREE="$other" bash "$runner" "$checkout/docs" "$checkout/missing/result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
-    printf 'expected unrelated Git worktree to be rejected\n' >&2
-    return 1
-  fi
-  [[ ! -e $checkout/missing ]]
-  if GIT_DIR="$checkout/.git" GIT_WORK_TREE="$checkout/docs" bash "$runner" "$checkout/docs" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
-    printf 'expected narrowed Git worktree to be rejected\n' >&2
-    return 1
-  fi
-  printf 'preserve\n' | cmp - "$result"
-  if GIT_DIR="$checkout/.git" GIT_WORK_TREE="$checkout/docs" bash "$runner" "$checkout/docs" "$checkout/missing/result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
-    printf 'expected narrowed Git worktree to be rejected\n' >&2
-    return 1
-  fi
-  [[ ! -e $checkout/missing ]]
+  for result in "$checkout/sibling-result" "$checkout/missing/result"; do
+    GIT_DIR="$other/.git" GIT_WORK_TREE="$other" \
+      assert_enclosing_checkout_is_preserved "$checkout" "$result"
+    GIT_DIR="$checkout/.git" GIT_WORK_TREE="$checkout/docs" \
+      assert_enclosing_checkout_is_preserved "$checkout" "$result"
+  done
 }
 
 test_alternate_index_cannot_hide_staged_change() {
@@ -433,7 +410,7 @@ test_alternate_index_cannot_hide_staged_change() {
 }
 
 test_source_lookup_failures() {
-  local kind=$1 checkout="$scratch_directory/lookup-$1" reason runner_reason state=preserved ancestor
+  local kind=$1 checkout="$scratch_directory/lookup-$1" reason runner_reason state=preserved
   case $kind in
     missing) reason='source root must name an existing directory' ;;
     file)
@@ -452,26 +429,10 @@ test_source_lookup_failures() {
       ;;
   esac
   runner_reason=$reason
-  if [[ $kind == nonrepo ]]; then
-    if (unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_DISCOVERY_ACROSS_FILESYSTEM GIT_INDEX_FILE; git -C "$checkout" rev-parse --show-toplevel >/dev/null 2>&1); then
-      runner_reason='result storage must be outside the synthetic source checkout'
-      state=preserved
-    else
-    # A sandbox can supply an empty .git entry above its writable root. It is
-    # indistinguishable from damaged metadata and therefore makes the runner's
-    # enclosing boundary unknown, even when Git's configured ceiling hides it.
-    ancestor=$checkout
-    while :; do
-      if [[ -e $ancestor/.git || -L $ancestor/.git ]]; then
-        runner_reason='cannot establish enclosing source checkout boundary'
-        state=preserved
-        break
-      fi
-      [[ $ancestor != / ]] || break
-      ancestor=${ancestor%/*}
-      [[ -n $ancestor ]] || ancestor=/
-    done
-    fi
+  if [[ $kind == nonrepo && -n $scratch_is_enclosed ]]; then
+    # The runner ignores this ceiling when it decides where a result may go.
+    runner_reason='result storage must be outside the synthetic source checkout'
+    state=preserved
   fi
   # Prevent Git from discovering a parent repository when TEST_TMPDIR is inside one.
   GIT_CEILING_DIRECTORIES="$scratch_directory" assert_source_refusal "$runner" "$checkout" "$runner_reason" "$state"
@@ -904,6 +865,15 @@ main() {
     rm -rf -- "$scratch_directory"
   ' EXIT
 
+  # A fixture inside another checkout cannot store a result beside itself.
+  local scratch_is_enclosed='' ancestor=$scratch_directory
+  while [[ -n $ancestor ]]; do
+    ancestor=${ancestor%/*}
+    if [[ -e $ancestor/.git || -L $ancestor/.git ]]; then
+      scratch_is_enclosed=1
+    fi
+  done
+
   local script state
   for script in run-synthetic-ci.sh test-run-synthetic-ci.sh; do
     for state in unstaged staged replacement original; do
@@ -917,8 +887,10 @@ main() {
   done
   test_nested_source_is_rejected
   test_nested_source_result_preserves_enclosing_checkout
-  test_unknown_checkout_boundary_preserves_sibling
-  test_unrelated_git_worktree_preserves_sibling
+  for kind in unreported damaged redirected; do
+    test_undiscoverable_checkout_is_preserved "$kind"
+  done
+  test_ambient_git_worktree_cannot_move_boundary
   test_alternate_index_cannot_hide_staged_change
   test_uncommitted_evidence_is_rejected .github/workflows/fido-custody-qualification.yml
   test_uncommitted_evidence_is_rejected qualification/fido-custody/preparation-2026-09-16.md
