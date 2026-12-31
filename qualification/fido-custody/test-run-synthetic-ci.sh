@@ -333,7 +333,8 @@ assert_source_refusal() {
     printf 'runner accepted source despite %s\n' "$reason" >&2
     return 1
   fi
-  if [[ $reason == "$storage_refusal" || $reason == "$line_break_refusal" ]]; then
+  if [[ $reason == "$storage_refusal" || $reason == "$line_break_refusal" ||
+    $reason == 'runner path '* || $reason == 'Python executable path '* ]]; then
     printf '%s\n' "$reason" | cmp - "$output"
   else
     printf '%s. Use a fresh checkout of the pinned revision.\n' "$reason" | cmp - "$output"
@@ -531,6 +532,29 @@ test_uncommitted_evidence_is_rejected() {
     return 1
   fi
   rm -rf -- "$checkout"
+}
+
+test_line_break_in_executed_path_is_rejected() {
+  local base="$scratch_directory/executed-line-break" directory=qualification/fido-custody
+  local checkout="$base/checkout" output="$base/harness.log" reason='runner path must not contain a line break'
+  mkdir "$base"
+  # Put a usable neighbor at each name without its final line break.
+  clone_checkout "$root_directory" "$checkout"
+  clone_checkout "$root_directory" "$checkout"$'\n'
+  assert_source_refusal "$checkout"$'\n'"/$directory/run-synthetic-ci.sh" "$source_root" "$reason" preserved
+  cp "$runner" "$checkout/$directory/run-synthetic-ci.sh"$'\n'
+  assert_source_refusal "$checkout/$directory/run-synthetic-ci.sh"$'\n' "$source_root" "$reason" preserved
+  ln -s "$python_executable" "$base/python"
+  : >"$base/python"$'\n'
+  python_executable="$base/python"$'\n' assert_source_refusal "$runner" "$source_root" \
+    'Python executable path must not contain a line break' preserved
+
+  if TEST_TMPDIR="$base/missing" bash "$checkout"$'\n'"/$directory/test-run-synthetic-ci.sh" \
+    "$source_root" "$python_executable" >"$output" 2>&1; then
+    printf 'expected the harness to refuse a line break in its own path\n' >&2
+    return 1
+  fi
+  printf 'harness path must not contain a line break\n' | cmp - "$output"
 }
 
 test_ambient_git_worktree_cannot_move_boundary() {
@@ -993,6 +1017,8 @@ main() {
     fi
   done
 
+  [[ $(realpath -- "${BASH_SOURCE[0]}"; printf .) != *$'\n'*$'\n.' ]] ||
+    { printf 'harness path must not contain a line break\n' >&2; return 1; }
   script_path=$(realpath -- "${BASH_SOURCE[0]}")
   script_directory=${script_path%/*}
   root_directory=$(realpath -- "$script_directory/../..")
@@ -1059,6 +1085,7 @@ main() {
     test_stray_git_entry_does_not_end_boundary "$kind"
   done
   test_line_break_in_result_directory_is_rejected
+  test_line_break_in_executed_path_is_rejected
   test_ambient_git_worktree_cannot_move_boundary
   test_alternate_index_cannot_hide_staged_change
   test_uncommitted_evidence_is_rejected .github/workflows/fido-custody-qualification.yml

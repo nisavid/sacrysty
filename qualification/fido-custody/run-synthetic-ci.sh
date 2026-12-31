@@ -323,8 +323,14 @@ select_native_cpython() {
     printf 'Python executable selection must be absolute\n' >&2
     return 2
   fi
-  if ! resolved=$(realpath -- "$requested"); then
+  # The final dot keeps a line break that ends the file name.
+  if ! resolved=$(realpath -- "$requested" && printf .); then
     printf 'Python executable selection cannot be resolved\n' >&2
+    return 2
+  fi
+  resolved=${resolved%$'\n.'}
+  if [[ $resolved == *$'\n'* ]]; then
+    printf 'Python executable path must not contain a line break\n' >&2
     return 2
   fi
   if [[ ! -f $resolved || ! -x $resolved ]]; then
@@ -400,7 +406,13 @@ main() {
     return 2
   fi
 
-  script_path=$(realpath -- "${BASH_SOURCE[0]}")
+  # This path begins with the implementation root, so one check covers both.
+  script_path=$(realpath -- "${BASH_SOURCE[0]}" && printf .)
+  script_path=${script_path%$'\n.'}
+  if [[ $script_path == *$'\n'* ]]; then
+    printf 'runner path must not contain a line break\n' >&2
+    return 2
+  fi
   script_directory=${script_path%/*}
   implementation_root=$(realpath -- "$script_directory/../..")
 
