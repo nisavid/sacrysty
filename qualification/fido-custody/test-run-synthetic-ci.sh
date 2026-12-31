@@ -102,6 +102,70 @@ assert result["checks"] == {"normal_exit": 0, "optimized_exit": 0}
 PY
 }
 
+# Run a checker from a directory that holds a competing pathlib. That module
+# records the command of each process that loads it, then hands over to the
+# genuine one, so a child that loads it still finishes its work.
+run_checker_beside_competing_module() {
+  local checkout=$1 directory=$2
+  mkdir "$directory" "$directory.tmp"
+  cat >"$directory/pathlib.py" <<'PY'
+import os
+import sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(here, f"loaded-{os.getpid()}"), "w") as record:
+    record.write("\n".join(sys.orig_argv))
+sys.path[:] = [entry for entry in sys.path if os.path.abspath(entry) != here]
+del sys.modules["pathlib"]
+import pathlib
+PY
+  (cd "$directory" && TMPDIR="$directory.tmp" \
+    "$python_executable" -I -S -B "$checkout/conformance/check-fido-custody.py")
+}
+
+test_marker_children_ignore_caller_directory() {
+  local pinned="$scratch_directory/competing-module-pinned"
+  local control="$scratch_directory/competing-module-control"
+  local control_source="$scratch_directory/competing-module-control-source"
+
+  run_checker_beside_competing_module "$source_root" "$pinned"
+
+  # Without a control, an empty record could mean that no child ran. Remove the
+  # isolation flags from the four launches; every child must then be recorded.
+  mkdir "$control_source"
+  cp -R "$source_root/." "$control_source"
+  "$python_executable" -I -S -B - "$pinned" "$control_source/conformance/check-fido-custody.py" <<'PY'
+import pathlib
+import sys
+
+loaded = [path.read_text() for path in pathlib.Path(sys.argv[1]).glob("loaded-*")]
+if loaded:
+    sys.exit("a checker child imported from the caller's working directory:\n" + "\n\n".join(loaded))
+checker = pathlib.Path(sys.argv[2])
+script = checker.read_text(encoding="utf-8")
+isolated = '[sys.executable, "-I", "-S", "-B", "-c", '
+if script.count(isolated) != 4:
+    sys.exit("could not remove isolation from the four marker-producing children")
+checker.write_text(script.replace(isolated, '[sys.executable, "-c", '), encoding="utf-8")
+PY
+  run_checker_beside_competing_module "$control_source" "$control"
+  "$python_executable" -I -S -B - "$control" <<'PY'
+import pathlib
+import sys
+
+loaded = [path.read_text() for path in pathlib.Path(sys.argv[1]).glob("loaded-*")]
+for marker in (
+    "interrupt-child-pid",
+    "ordered-descendant-ready",
+    "redirected-child-ready",
+    "cleanup-denied-child-pid",
+    "readiness-producer-pid",
+):
+    if not any(marker in command for command in loaded):
+        sys.exit(f"control did not observe the child that writes {marker}")
+PY
+}
+
 test_failed_preflight_invalidates_reused_results() {
   local output_file="$scratch_directory/reused-result-preflight.log"
   local symlink_result="$scratch_directory/reused-symlink.json"
@@ -903,6 +967,7 @@ main() {
     test_source_checkout_change_is_rejected "$kind"
   done
   test_ambient_python_packages_are_excluded
+  test_marker_children_ignore_caller_directory
   test_failed_preflight_invalidates_reused_results
   test_source_contained_result_request_preserves_source
   test_result_links_do_not_mutate_source

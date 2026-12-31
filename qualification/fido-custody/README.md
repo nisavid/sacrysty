@@ -21,7 +21,8 @@ worker, or any custody or production path.
   and emits the candidate-bound result.
 - [`test-run-synthetic-ci.sh`](test-run-synthetic-ci.sh) exercises the runner's
   import, result-invalidation, rejection, and failure-propagation boundaries
-  before the workflow relies on a direct result.
+  before the workflow relies on a direct result. It also shows that the
+  checker's children ignore modules in the caller's working directory.
 
 The workflow and runner are the executable authority for the current source
 selection. The result emitted by a particular run records the implementation,
@@ -90,6 +91,12 @@ paths, imports each executable project module, and verifies that every module
 file resolves to its declared path under that root before it runs the checker.
 `PYTHONPATH`, user-site packages, `sitecustomize`, and ambient regular
 packages therefore cannot replace the bound project modules.
+
+The checker starts four kinds of inline child that write readiness, PID, or
+survival markers. The harness runs the pinned checker from a directory that
+holds a competing `pathlib` module and requires that no child loads it. As a
+control, it repeats the run on a copy of the checker without the children's
+isolation flags and requires that each of them loads it.
 
 The workflow checks out its own implementation revision separately from the
 frozen source. Before running its tests, the harness compares its script bytes
