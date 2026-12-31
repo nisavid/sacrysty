@@ -265,6 +265,7 @@ test_implementation_blob_check() {
   local name=$1 state=$2
   local checkout="$scratch_directory/$name-$state"
   local relative_path="qualification/fido-custody/$name"
+  local script="$checkout/$relative_path"
   local result_file="$checkout-result.json"
   local output_file="$checkout.log"
   local expected_message="implementation blob mismatch: $relative_path"
@@ -281,7 +282,12 @@ test_implementation_blob_check() {
       cp "$checkout.variant" "$checkout/$relative_path"
     fi
   else
-    printf '\n# Disposable edit.\n' >>"$checkout/$relative_path"
+    if [[ $state == sibling ]]; then
+      # Run an edited copy while the file at the expected path stays unchanged.
+      script="$checkout/qualification/fido-custody/sibling.sh"
+      cp "$checkout/$relative_path" "$script"
+    fi
+    printf '\n# Disposable edit.\n' >>"$script"
     if [[ $state == staged ]]; then
       git -C "$checkout" add -- "$relative_path"
     fi
@@ -302,7 +308,7 @@ test_implementation_blob_check() {
   fi
 
   if TEST_TMPDIR="$checkout/missing" TMPDIR="$checkout/missing" \
-    bash "$checkout/$relative_path" "${arguments[@]}" >"$output_file" 2>&1; then
+    bash "$script" "${arguments[@]}" >"$output_file" 2>&1; then
     printf 'expected %s (%s) to stop before running checks\n' "$name" "$state" >&2
     return 1
   fi
@@ -981,7 +987,7 @@ main() {
 
   local script state
   for script in run-synthetic-ci.sh test-run-synthetic-ci.sh; do
-    for state in unstaged staged replacement original; do
+    for state in unstaged staged sibling replacement original; do
       test_implementation_blob_check "$script" "$state"
     done
   done

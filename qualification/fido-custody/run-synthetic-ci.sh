@@ -50,14 +50,20 @@ runpy.run_path(
 )
 '
 
-# Print the SHA-256 of an implementation file's committed bytes. Refuse a working
-# copy that differs, so a result never attributes an uncommitted edit to the commit.
-committed_file_digest() {
-  if ! git --no-replace-objects -C "$implementation_root" cat-file blob "$implementation_revision:$1" |
-    cmp -s - "$implementation_root/$1"; then
-    printf 'implementation blob mismatch: %s\n' "$1" >&2
+# Refuse a working copy that differs from the committed implementation file, so a
+# result never attributes an uncommitted edit to the commit.
+require_committed_bytes() {
+  local path=$1 working_copy=$2
+  if ! git --no-replace-objects -C "$implementation_root" cat-file blob "$implementation_revision:$path" |
+    cmp -s - "$working_copy"; then
+    printf 'implementation blob mismatch: %s\n' "$path" >&2
     return 1
   fi
+}
+
+# Print the SHA-256 of an implementation file's committed bytes.
+committed_file_digest() {
+  require_committed_bytes "$1" "$implementation_root/$1" || return
   git --no-replace-objects -C "$implementation_root" cat-file blob "$implementation_revision:$1" |
     "$python_executable" -I -S -B -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
 }
@@ -432,12 +438,8 @@ main() {
   fi
 
   implementation_revision=$(git -C "$implementation_root" rev-parse --verify "HEAD^{commit}")
-  local runner_path=qualification/fido-custody/run-synthetic-ci.sh
-  if ! git --no-replace-objects -C "$implementation_root" cat-file blob "$implementation_revision:$runner_path" |
-    cmp -s - "$script_path"; then
-    printf 'implementation blob mismatch: %s\n' "$runner_path" >&2
-    return 1
-  fi
+  # Compare the script that is running, which can be a copy at another path.
+  require_committed_bytes qualification/fido-custody/run-synthetic-ci.sh "$script_path"
   workflow_file="$implementation_root/.github/workflows/fido-custody-qualification.yml"
   if [[ ! -f $workflow_file ]]; then
     printf 'workflow file is unavailable in the implementation checkout\n' >&2
