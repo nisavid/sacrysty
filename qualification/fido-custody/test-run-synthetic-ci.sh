@@ -391,6 +391,21 @@ test_nested_source_result_preserves_enclosing_checkout() {
   fi
 }
 
+test_root_level_result_spares_current_directory() {
+  # Nothing named after the scratch directory exists directly under /.
+  local directory="$scratch_directory/root-level-result" name=${scratch_directory##*/}
+  local output="$scratch_directory/root-level-result.log"
+  mkdir "$directory"
+  printf 'preserve\n' >"$directory/$name"
+  if (cd "$directory" && bash "$runner" "$source_root/docs" "/$name" "$(uname -m)" "$python_executable") \
+    >"$output" 2>&1; then
+    printf 'expected nested source to be rejected\n' >&2
+    return 1
+  fi
+  printf 'preserve\n' | cmp - "$directory/$name"
+  grep -F 'source directory must be the Git worktree root' "$output" >/dev/null
+}
+
 test_undiscoverable_checkout_is_preserved() {
   local kind=$1 checkout="$scratch_directory/undiscoverable-$1" shim="$scratch_directory/undiscoverable-bin"
   local reason='source directory must be the Git worktree root' PATH=$PATH REAL_GIT
@@ -951,6 +966,7 @@ main() {
   done
   test_nested_source_is_rejected
   test_nested_source_result_preserves_enclosing_checkout
+  test_root_level_result_spares_current_directory
   for kind in unreported damaged redirected; do
     test_undiscoverable_checkout_is_preserved "$kind"
   done

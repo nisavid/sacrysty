@@ -374,7 +374,9 @@ main() {
   enclosing_source_root=$(git -C "$resolved_source_root" rev-parse --show-toplevel 2>/dev/null || :)
 
   if [[ $result_file == */* ]]; then
+    # The prefix of a file directly under / is empty.
     result_parent=${result_file%/*}
+    result_parent=${result_parent:-/}
   else
     result_parent=.
   fi
@@ -389,7 +391,7 @@ main() {
   mkdir -p "$prospective_result_parent"
   resolved_result_parent=$(cd "$prospective_result_parent" && pwd -P)
   check_result_parent "$resolved_result_parent"
-  resolved_result_file="$resolved_result_parent/$result_name"
+  resolved_result_file="${resolved_result_parent%/}/$result_name"
   invalidate_result_entry "$resolved_result_file"
 
   source_root=$resolved_source_root
