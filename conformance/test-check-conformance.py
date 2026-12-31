@@ -6,17 +6,40 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import select
 import shlex
 import shutil
 import signal
 import stat
 import subprocess
+import sys
 import time
 import unittest
 
 from test_support import ConstructedRepository
 
 ROOT = pathlib.Path(__file__).parents[1]
+
+def timeout_snapshot(aggregate, temporary_root, runtime, started):
+    returncode = aggregate.poll()
+    elapsed = time.monotonic() - started
+    outputs = list(pathlib.Path(temporary_root).glob("sacrysty-conformance-results.*"))
+    states = []
+    for root in outputs:
+        receipt = root / "run-sq.json.status.cleanup"
+        try:
+            with receipt.open("rb") as stream:
+                data = stream.read(len(b"io.nisavid.sacrysty.process-cleanup/v1\n") + 1)
+        except FileNotFoundError:
+            state = "absent"
+        except OSError:
+            state = "unreadable"
+        else:
+            state = "valid" if data == b"io.nisavid.sacrysty.process-cleanup/v1\n" else "invalid"
+        states.append({"cancellation": (root / "run-sq.json.status.cancel").exists(), "receipt": state})
+    ready, _, _ = select.select([aggregate.stderr], [], [], 0)
+    stderr = os.read(aggregate.stderr.fileno(), 4096).decode("utf-8", "replace") if ready else ""
+    return {"aggregate_returncode": returncode, "elapsed_seconds": elapsed, "states": states, "receipt_consumed": (runtime / "receipt-consumed").exists(), "stderr": stderr}
 AGGREGATE = ROOT / "scripts/check-conformance.sh"
 RESULT_CHECKER = ROOT / "conformance/check-probe-result.py"
 SHARED_HELPER = ROOT / "conformance/sq-evidence-lib.sh"
@@ -931,6 +954,13 @@ exec "$REAL_GIT" "$@"
         repository, environment = self.make_repository()
         runtime = pathlib.Path(environment["TEST_RUNTIME"])
         barrier_once = runtime / "startup-barrier.once"
+        aggregate_script = repository / "scripts/check-conformance.sh"
+        original = aggregate_script.read_text()
+        target = '  if sq_evidence_consume_process_cleanup_receipt "$cleanup_receipt"; then\n'
+        self.assertEqual(original.count(target), 1)
+        aggregate_script.write_text(original.replace(target, target + '    : >"$AGGREGATE_RECEIPT_CONSUMED"\n'))
+        subprocess.run(["git", "add", "scripts/check-conformance.sh"], cwd=repository, env=environment, check=True)
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Instrument fixture"], cwd=repository, env=environment, check=True)
         barrier_ready = runtime / "startup-barrier.ready"
         barrier_release = runtime / "startup-barrier.release"
         supervisor_pid_path = runtime / "startup-supervisor.pid"
@@ -954,6 +984,7 @@ trap aggregate_startup_barrier DEBUG
                 "AGGREGATE_STARTUP_BARRIER_ONCE": str(barrier_once),
                 "AGGREGATE_STARTUP_BARRIER_READY": str(barrier_ready),
                 "AGGREGATE_STARTUP_BARRIER_RELEASE": str(barrier_release),
+                "AGGREGATE_RECEIPT_CONSUMED": str(runtime / "receipt-consumed"),
                 "BASH_ENV": str(bash_environment),
             }
         )
@@ -990,7 +1021,18 @@ trap aggregate_startup_barrier DEBUG
 
         aggregate.send_signal(requested_signal)
         barrier_release.touch()
-        aggregate.wait(timeout=5)
+        wait_started = time.monotonic()
+        try:
+            aggregate.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                print(json.dumps(timeout_snapshot(aggregate, environment["TMPDIR"], runtime, wait_started)), file=sys.stderr, flush=True)
+            except Exception as capture_error:
+                try:
+                    print(f"timeout snapshot unavailable: {type(capture_error).__name__}", file=sys.stderr, flush=True)
+                except Exception:
+                    pass
+            raise
 
         self.assertEqual(aggregate.returncode, 128 + requested_signal)
         self.assert_process_gone(supervisor_pid)
