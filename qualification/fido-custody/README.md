@@ -164,7 +164,9 @@ directory, an invalid Python executable selection, an invalid result name,
 an uncreatable result parent, and an existing directory at the result path
 can fail before an old path is invalidated because the runner
 cannot establish or perform the safe file operation. A rejected result parent
-also leaves an old result in place. If the source directory has no valid
+also leaves an old result in place. The runner also refuses a source directory
+or result parent whose resolved path contains a line break. It does so before it
+creates or deletes anything. If the source directory has no valid
 repository of its own but is inside another repository, that repository is
 protected, so an old result anywhere in it is kept. The hosted workflow does
 not reuse such a path: it binds `RESULT_FILE` to the current job's

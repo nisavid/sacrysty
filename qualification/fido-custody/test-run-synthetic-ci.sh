@@ -2,6 +2,7 @@
 set -euo pipefail
 
 readonly storage_refusal='result storage must be outside the checkout that encloses the synthetic source'
+readonly line_break_refusal='result directory path must not contain a line break'
 
 clone_checkout() {
   git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$1" "$2"
@@ -332,7 +333,7 @@ assert_source_refusal() {
     printf 'runner accepted source despite %s\n' "$reason" >&2
     return 1
   fi
-  if [[ $reason == "$storage_refusal" ]]; then
+  if [[ $reason == "$storage_refusal" || $reason == "$line_break_refusal" ]]; then
     printf '%s\n' "$reason" | cmp - "$output"
   else
     printf '%s. Use a fresh checkout of the pinned revision.\n' "$reason" | cmp - "$output"
@@ -466,6 +467,29 @@ SH
   if [[ $kind == redirected ]]; then
     # The worktree that Git reports is protected, even outside the checkout.
     assert_source_refusal "$runner" "$checkout" "$storage_refusal" preserved "$checkout.other/stale.json"
+    # A line break that ends the reported name makes it a different directory.
+    mkdir "$checkout.other"$'\n'
+    git -C "$checkout" config core.worktree "$checkout.other"$'\n'
+    assert_source_refusal "$runner" "$checkout" "$root_reason" cleared "$checkout.other/stale.json"
+  fi
+}
+
+test_line_break_in_result_directory_is_rejected() {
+  local base="$scratch_directory/line-break" checkout="$scratch_directory/line-break/checkout"
+  mkdir "$base" "$base/first"$'\n' "$base/second"$'\n'
+  clone_checkout "$source_root" "$checkout"
+  # Without its final line break, each directory's name is a link: the first to
+  # the second directory, and the second into the source checkout.
+  ln -s $'second\n' "$base/first"
+  ln -s checkout/docs "$base/second"
+  printf 'preserve\n' >"$checkout/docs/r.json"
+  assert_source_refusal "$runner" "$checkout" "$line_break_refusal" preserved "$base/first"$'\n/r.json'
+  printf 'preserve\n' | cmp - "$checkout/docs/r.json"
+
+  assert_enclosing_checkout_is_preserved "$checkout" "$base/line"$'\nbreak/result' "$line_break_refusal"
+  if [[ -e "$base/line"$'\nbreak' ]]; then
+    printf 'refused result request created a directory with a line break in its name\n' >&2
+    return 1
   fi
 }
 
@@ -542,6 +566,12 @@ test_source_lookup_failures() {
       mkdir "$checkout"
       chmod 000 "$checkout"
       reason='cannot resolve source directory'
+      ;;
+    line-break)
+      # Only the runner refuses this, so skip the harness check below.
+      mkdir "$checkout"$'\n'
+      assert_source_refusal "$runner" "$checkout"$'\n' 'source directory path must not contain a line break' preserved
+      return
       ;;
     nonrepo)
       mkdir "$checkout"
@@ -1009,7 +1039,7 @@ main() {
   done
   test_forwarding_python_wrapper_is_rejected_without_execution
   local kind
-  for kind in missing file inaccessible nonrepo; do
+  for kind in missing file inaccessible line-break nonrepo; do
     test_source_lookup_failures "$kind"
   done
   test_nested_source_is_rejected
@@ -1021,6 +1051,7 @@ main() {
   for kind in directory file file-between; do
     test_stray_git_entry_does_not_end_boundary "$kind"
   done
+  test_line_break_in_result_directory_is_rejected
   test_ambient_git_worktree_cannot_move_boundary
   test_alternate_index_cannot_hide_staged_change
   test_uncommitted_evidence_is_rejected .github/workflows/fido-custody-qualification.yml

@@ -68,19 +68,24 @@ committed_file_digest() {
     "$python_executable" -I -S -B -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
 }
 
+# Refuse a line break here: command substitution drops a final one from the
+# printed path, which can then name another directory.
 canonicalize_path() {
   "$python_executable" -I -S -B - "$1" <<'PY'
 import pathlib
 import sys
 
-print(pathlib.Path(sys.argv[1]).resolve(strict=False))
+path = str(pathlib.Path(sys.argv[1]).resolve(strict=False))
+if "\n" in path:
+    sys.exit("result directory path must not contain a line break")
+print(path)
 PY
 }
 
 # Refuse result storage inside the checkout that encloses the source. Compare
 # filesystem identities, because a path can differ from the root only in case.
 check_result_parent() {
-  "$python_executable" -I -S -B - "$resolved_source_root" "$enclosing_source_root" "$1" <<'PY'
+  "$python_executable" -I -S -B - "$resolved_source_root" "$1" <<'PY'
 import os
 import pathlib
 import subprocess
@@ -100,9 +105,15 @@ def exists(path):
     return True
 
 
-source, reported_root, parent = sys.argv[1:]
+source, parent = sys.argv[1:]
 try:
     protected = [os.stat(source)]
+    # Git ends the path with one line break. Any other belongs to the name.
+    reported_root = subprocess.run(
+        ["git", "-C", source, "rev-parse", "--show-toplevel"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    ).stdout[:-1]
     if os.path.isdir(reported_root):
         protected.append(os.stat(reported_root))
     # Git reports no root for a damaged or distrusted checkout, and core.worktree
@@ -178,10 +189,18 @@ resolve_source_directory() {
     printf 'source root must name an existing directory\n' >&2
     return 2
   fi
-  if ! (CDPATH='' cd -- "$1" && pwd -P) 2>/dev/null; then
+  # The final dot keeps a line break that ends the directory name.
+  local directory
+  if ! directory=$({ CDPATH='' cd -- "$1" && pwd -P && printf .; } 2>/dev/null); then
     printf 'cannot resolve source directory\n' >&2
     return 2
   fi
+  directory=${directory%$'\n.'}
+  if [[ $directory == *$'\n'* ]]; then
+    printf 'source directory path must not contain a line break\n' >&2
+    return 2
+  fi
+  printf '%s\n' "$directory"
 }
 
 read_source_revision() {
@@ -373,7 +392,7 @@ main() {
   local implementation_revision workflow_file workflow_file_digest preparation_digest
   local workflow_revision workflow_ref result_parent result_name
   local prospective_result_parent resolved_result_parent resolved_result_file
-  local resolved_source_root enclosing_source_root
+  local resolved_source_root
   local normal_exit optimized_exit clean_after
 
   if ! python_executable=$(select_native_cpython "$4"); then
@@ -385,7 +404,6 @@ main() {
   implementation_root=$(realpath -- "$script_directory/../..")
 
   resolved_source_root=$(check_source resolve_source_directory "$source_root")
-  enclosing_source_root=$(git -C "$resolved_source_root" rev-parse --show-toplevel 2>/dev/null || :)
 
   if [[ $result_file == */* ]]; then
     # The prefix of a file directly under / is empty.
@@ -403,7 +421,7 @@ main() {
   prospective_result_parent=$(canonicalize_path "$result_parent")
   check_result_parent "$prospective_result_parent"
   mkdir -p "$prospective_result_parent"
-  resolved_result_parent=$(cd "$prospective_result_parent" && pwd -P)
+  resolved_result_parent=$(cd "$prospective_result_parent" && canonicalize_path .)
   check_result_parent "$resolved_result_parent"
   resolved_result_file="${resolved_result_parent%/}/$result_name"
   invalidate_result_entry "$resolved_result_file"
