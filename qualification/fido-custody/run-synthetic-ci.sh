@@ -209,7 +209,8 @@ read_source_revision() {
     printf 'cannot resolve source checkout HEAD\n' >&2
     return 1
   fi
-  if [[ $(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null) != "$source_root" ]]; then
+  # The final dot keeps a line break that ends the reported name.
+  if [[ $(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null; printf .) != "$source_root"$'\n.' ]]; then
     printf 'source directory must be the Git worktree root\n' >&2
     return 1
   fi

@@ -471,6 +471,13 @@ SH
     mkdir "$checkout.other"$'\n'
     git -C "$checkout" config core.worktree "$checkout.other"$'\n'
     assert_source_refusal "$runner" "$checkout" "$root_reason" cleared "$checkout.other/stale.json"
+    # The reported name can also differ from the source's only by that line break.
+    mkdir "$checkout"$'\n'
+    git -C "$checkout" config core.worktree "$checkout"$'\n'
+    assert_source_refusal "$runner" "$checkout" "$root_reason" cleared "$outer/stale.json"
+    assert_harness_source_refusal "$checkout" "$root_reason" "$scratch_directory/missing"
+    # The harness must read the directory it was given, not the one without it.
+    assert_harness_source_refusal "$checkout"$'\n' 'cannot resolve source checkout HEAD' "$scratch_directory/missing"
   fi
 }
 
@@ -999,11 +1006,11 @@ main() {
   local source_error=
   if [[ ! -d $1 ]]; then
     source_error='source root must name an existing directory'
-  elif ! source_root=$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -P 2>/dev/null); then
+  elif ! source_root=$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -P 2>/dev/null && printf .); then
     source_error='cannot resolve source directory'
-  elif ! source_revision=$(git --no-replace-objects -C "$source_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null); then
+  elif source_root=${source_root%$'\n.'}; ! source_revision=$(git --no-replace-objects -C "$source_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null); then
     source_error='cannot resolve source checkout HEAD'
-  elif [[ $(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null) != "$source_root" ]]; then
+  elif [[ $(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null; printf .) != "$source_root"$'\n.' ]]; then
     source_error='source directory must be the Git worktree root'
   fi
   if [[ -n $source_error ]]; then
