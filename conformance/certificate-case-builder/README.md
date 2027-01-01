@@ -9,11 +9,18 @@ or execution grant.
 
 Start with `contracts/certificate-case-evidence-v1.md`, the proposed profile,
 ADR 0007, and `DEPENDENCY-PROPOSAL.md`. The schema files are authoritative
-candidate field definitions. `source-inputs.json` identifies existing public
-repository inputs and maintained process/genesis methods at the consumed
-revision. The external source-candidate handback freezes all newly authored
-files, complete diff/new-file bytes, actual check receipts, accepted inputs,
-and remaining gates. It is not a new commit or implementation acceptance.
+candidate field definitions; the specification schema owns the construction,
+and the inspection schema owns only its row shape. `source-inputs.json`
+identifies existing public repository inputs and maintained process/genesis
+methods at the consumed revision. The external source-candidate handback
+freezes all newly authored files, complete diff/new-file bytes, actual check
+receipts, accepted inputs, and remaining gates. It is not implementation
+acceptance.
+
+The source checker refuses a schema file here above 262144 bytes, or one that
+exceeds its string, nesting, or container limits. Those authored-source limits
+are separate from the time, stream, and file limits that a later builder or
+verifier process must run under.
 
 Use `capturing-agent-procedures` before dependent work. Load the actual accepted
 v5 amendment, eight directions, facts/errata, source grant, reviewed handoff,

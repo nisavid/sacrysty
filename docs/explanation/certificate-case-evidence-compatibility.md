@@ -14,6 +14,13 @@ classification and typed source/lifecycle joins before relying on it. This
 slice admits only authored `inert-source-proposal` records; it supplies no
 observational record support or migration evidence for runtime consumers.
 
+The direct-check limits and the record joins bound only the inert
+certificate-case v1 proposal inputs: the bundle and its seven schemas. An
+earlier draft of those records, with flat construction members or inspection
+rows without `family`, `subject`, `control`, and `capability`, no longer
+validates. No accepted record used that shape, so nothing migrates, and the
+identifiers stay at v1. Changing a limit renews the affected reviews.
+
 The umbrella `revoked-or-expired-certificate` row remains reserved, without
 expected/evidence fields. The six proposed rows do not activate that umbrella.
 `support_commitment` stays `none`. Proposed exits, counts, and rejection

@@ -40,6 +40,8 @@ their hashes establish bytes, not truth or authority.
 | Inert record accepted as an observation | Does every family and consumer retain the inert classification and refuse admission or operational use? Review exact schemas and positive/negative tests. |
 | Stale or cyclic evidence accepted | Are source joins literal and typed, and are self/forward references, review-of-self, stale identities, and admission mutation rejected? Review lifecycle and provenance tests. |
 | Wrong certificate subject tested | Do the equations bind issuer, target, actual signer, algorithms, exact times, status, embedded binding, and one added packet to the correct control? Metadata tests cannot establish constructed packet validity. |
+| Records agree only because their constants match | Do the three joins derive inspection, diagnostic, and result content from the specification, and does a locally valid change to one record fail in the join? Review the tests that change a schema and its record together. |
+| Oversized or deeply nested source exhausts the checker | Do the direct-check limits below reject before decoding, and does each test name the stage it exercises? |
 | Failure attributed to status from counts alone | Does one invocation bind inputs, arguments, raw bounded streams, exit/count grammar, source-tied diagnosis, half-open ranges, and public projection? Retain alternative-failure cases; counts remain telemetry. |
 | Static inventory promoted to trusted runtime closure | What later build and invocation receipts establish source-to-executable correspondence, backend/configuration, loads, and computed reconciliation for every trusted process/module? Static host facts do not answer this. |
 | Private content retained as public evidence | How will later allowlisted transfer and rehash precede cleanup while preserving private classification, failure retention, and disjoint roots? No declassification is selected here. |
@@ -53,12 +55,38 @@ verification-time certificate eligibility or a date-only upper bound. The
 other subject's independent metadata being eligible is not proof of usability
 under a disqualified parent certificate.
 
+## Direct source-check limits
+
+The checker accepts an arbitrary bundle path. The schemas already fix exactly
+six inspection rows, six diagnostic samples, and six result rows, and at most
+one lifecycle predecessor; they bound integers, and the checker confines spans
+to their text. They set no maximum for file size, string length, nesting,
+sources, records, provenance entries, roles, aliases, or spans.
+
+Six limits now cover those: 1048576 bundle bytes, 262144 bytes for each
+schema, 262144 bytes for each string token as spelled, 262144 UTF-8 bytes for
+each decoded string, depth 32, and 64 members or items in each container. The
+[contract](../../contracts/certificate-case-evidence-v1.md#direct-check-limits)
+owns their definitions.
+
+The bounded read holds at most one byte over the file limit. The raw scan then
+rejects over-limit strings, nesting, and containers before decoding and
+parsing. The check on decoded values repeats those measurements independently,
+to catch a scan that is wrong or skipped; it cannot limit the cost of parsing.
+
+What remains: an input within every limit still costs time and memory up to
+those limits, and a number is bounded only by the file size and the integer
+range check. The limits apply to one checker run on one bundle and seven
+schemas. They bound neither repeated runs nor the host, and they do not
+establish that an accepted input is true or authorized.
+
 ## Preserved process requirements and limits
 
 Later execution must consume maintained process sources at its reviewed
 revision: 120 seconds per tool, 900 per probe, 1 MiB per stream, and 16 MiB per
 regular file; maintained environment allowlists, new sessions/groups,
-stdin from `/dev/null`, termination waits, and cleanup receipts. No new entry,
+stdin from `/dev/null`, termination waits, and cleanup receipts. The direct
+source-check limits change none of these, and no new maintained-process entry,
 file-count, or aggregate-tree cap is selected. Success/failure, timeout,
 overflow, signal, transfer, cleanup, and retention behavior remain unobserved
 here and require separate authority and evidence.

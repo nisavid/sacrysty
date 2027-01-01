@@ -27,7 +27,8 @@ Schema sources are allocated under
 standard-library validator exposes strict byte loading, canonical serialization,
 single-record validation, and bundle joins through `load_record(bytes)`,
 `canonical_bytes(value)`, `EvidenceValidator.validate_document(record)`, and
-`validate_bundle(bundle)`. These seams require implementation review; naming
+`validate_bundle(bundle)`; `check_bundle(path, schema_directory)` runs them on
+one file within the direct-check limits below. These seams require implementation review; naming
 them does not accept the schema or validator design.
 
 The candidate contract is `contracts/certificate-case-evidence-v1.md`, with a
@@ -93,6 +94,46 @@ Each negative adds exactly its prescribed top-level packet to its control;
 common packets, payload, and detached signature remain byte-identical within
 that family. No packet bytes or cryptographic validity are established here.
 
+## Construction shape and join ownership
+
+The specification record is the only source for the six cases and the
+construction. Its `construction` object groups the signature in
+`signature_form`, the two common packets in `common_control_lifetimes`, and
+the revocation rules in `status_policy`. These groups replace the earlier flat
+members for signature time, expiry and hash, key capabilities, embedded
+binding, status material, and revocation, so each value has one place. The
+checker derives the time plan from the specification and rejects a plan whose
+parts merely agree with each other.
+
+Each schema owns the shape of its own record. The bundle check owns agreement
+between records: it derives the complete inspection rows, the diagnostic
+projection, and the result rows from the specification, and rejects with
+`JOIN_INSPECTION_SPECIFICATION`, `JOIN_DIAGNOSTIC_SPECIFICATION`, or
+`JOIN_RESULT_SPECIFICATION`. Inspection rows add `family`, `subject`, and
+`control`, and each `delta` adds `capability`, so that an expiry update
+visibly keeps the capability of the packet it replaces.
+
+Comparing constants in separate schemas was rejected: they can agree today
+without anything that keeps them equal.
+
+## Direct-check limits
+
+The maintainer selected six limits for this checker's own JSON inputs: 1048576
+bundle bytes; 262144 bytes for each schema; 262144 bytes for each string token
+as spelled, without its quotes, and 262144 UTF-8 bytes for each decoded
+string; nesting depth 32; and 64 members or items in each container. The
+[contract](../../contracts/certificate-case-evidence-v1.md#direct-check-limits)
+names the constants, identifiers, and enforcement order.
+
+Selecting the limits accepts no schema, checker, or other source. They leave
+the maintained process limits unchanged and add no file-count or aggregate-tree
+limit. Leaving the inputs unbounded was rejected because the checker takes an
+arbitrary path. Narrower byte limits were considered and not selected.
+
+An authored input above a limit fails even if a schema would allow it. The
+newly bounded inputs are this unaccepted certificate-case v1 proposal only, so
+no accepted record needs migration.
+
 ## Implementation and authority boundary
 
 `conformance/certificate-case-builder/` is the allocated future builder and
@@ -113,7 +154,7 @@ does not report that any check ran.
 
 Builds, dependency fetching or lock generation, material generation, signing,
 sqv verification, six-case/process/cleanup execution, genesis, admission,
-qualification, settings, commits, and publication remain held. Shared indexes,
+qualification, settings, and publication remain held. Shared indexes,
 registries, cases manifest, and conformance entrypoint require coordinator
 integration. The reserved `revoked-or-expired-certificate` umbrella row retains
 no expected/evidence fields, and `support_commitment` remains `none`.

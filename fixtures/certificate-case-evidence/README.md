@@ -10,8 +10,13 @@ The record references identify canonical embedded record bytes or the public
 payload's exact UTF-8 bytes. They do not identify this pretty-printed bundle
 or any generated cryptographic material. See
 `contracts/certificate-case-evidence-v1.md` for the proposed grammar and its
-source-only check seam. Negative tests mutate inert data in memory; they do
-not construct hostile OpenPGP material or run process/cleanup scenarios.
+source-only check seam. Negative tests mutate inert data in memory or in
+temporary JSON files; they do not construct hostile OpenPGP material or run
+process/cleanup scenarios.
+
+The checker refuses a bundle above 1048576 bytes, or one that exceeds its
+string, nesting, or container limits. Those limits cover authored source only;
+they are not limits on a later verifier process.
 
 Keep the existing signing payload and umbrella reservation unchanged.
 All six proposed exits and target-status diagnoses require later actual

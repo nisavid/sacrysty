@@ -123,18 +123,49 @@
           "construction": {
             "standard": "RFC9580",
             "primary_algorithm": "Ed25519",
-            "primary_capability": "certify",
             "subkey_algorithm": "Ed25519",
-            "subkey_capability": "sign",
             "created_at": "2026-09-01T00:00:00Z",
-            "hash_algorithm": "SHA512",
             "user_ids": 0,
-            "signature_created_at": "2026-09-06T00:00:00Z",
-            "signature_expiry": null,
-            "embedded_primary_key_binding": "required-not-observed",
-            "status_material": "supplied-certificate",
-            "revocation_reason": "KeyCompromised",
-            "re_legitimation": false
+            "signature_form": {
+              "kind": "detached",
+              "data_mode": "binary",
+              "signer_role": "subkey",
+              "created_at": "2026-09-06T00:00:00Z",
+              "expires_at": null,
+              "hash_algorithm": "SHA512"
+            },
+            "common_control_lifetimes": {
+              "primary_direct_key": {
+                "packet": "DirectKey",
+                "issuer": "primary",
+                "target": "primary",
+                "created_at": "2026-09-01T00:00:00Z",
+                "expires_at": "2026-09-20T00:00:00Z",
+                "duration_seconds_from_C": 1641600,
+                "capability": "certify"
+              },
+              "subkey_binding": {
+                "packet": "SubkeyBinding",
+                "issuer": "primary",
+                "target": "subkey",
+                "created_at": "2026-09-01T00:00:00Z",
+                "expires_at": "2026-09-20T00:00:00Z",
+                "duration_seconds_from_C": 1641600,
+                "capability": "sign",
+                "embedded_primary_key_binding": {
+                  "required": true,
+                  "issuer": "subkey",
+                  "target": "primary",
+                  "observation": "required-not-observed"
+                }
+              }
+            },
+            "status_policy": {
+              "hard_revocation_reason": "KeyCompromised",
+              "re_legitimation": false,
+              "status_material": "supplied-certificate",
+              "independent_other_subject_meaning": "independent-metadata-only"
+            }
           },
           "verifier": {
             "time": "20260910",
@@ -161,12 +192,15 @@
           "specification": {
             "identity": "specification",
             "family": "specification",
-            "bytes": 3685,
-            "sha256": "87f0cc1e07b1d7833cd00331bfe1720f94ca53ed1c11061be1405bd739d1a31e"
+            "bytes": 4295,
+            "sha256": "acf5460f197694b9bf7af99008b57c0728f037c8e14e4b9c74bb1f950429b710"
           },
           "cases": [
             {
               "case_id": "certificate-live-control",
+              "family": "certificate",
+              "subject": "certificate",
+              "control": "certificate-live-control",
               "state_at_signature": "live",
               "independent_other_subject": "live",
               "actual_signer_role": "subkey",
@@ -177,6 +211,7 @@
                 "target": "none",
                 "created_at": null,
                 "expires_at": null,
+                "capability": null,
                 "reason": null,
                 "added_packet_count": 0
               },
@@ -189,6 +224,9 @@
             },
             {
               "case_id": "certificate-expired-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "control": "certificate-live-control",
               "state_at_signature": "expired",
               "independent_other_subject": "live",
               "actual_signer_role": "subkey",
@@ -199,6 +237,7 @@
                 "target": "primary",
                 "created_at": "2026-09-01T00:00:01Z",
                 "expires_at": "2026-09-05T00:00:00Z",
+                "capability": "certify",
                 "reason": null,
                 "added_packet_count": 1
               },
@@ -211,6 +250,9 @@
             },
             {
               "case_id": "certificate-hard-revoked-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "control": "certificate-live-control",
               "state_at_signature": "hard-revoked",
               "independent_other_subject": "live",
               "actual_signer_role": "subkey",
@@ -221,6 +263,7 @@
                 "target": "primary",
                 "created_at": "2026-09-05T00:00:00Z",
                 "expires_at": null,
+                "capability": null,
                 "reason": "KeyCompromised",
                 "added_packet_count": 1
               },
@@ -233,6 +276,9 @@
             },
             {
               "case_id": "signing-subkey-live-control",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "control": "signing-subkey-live-control",
               "state_at_signature": "live",
               "independent_other_subject": "live",
               "actual_signer_role": "subkey",
@@ -243,6 +289,7 @@
                 "target": "none",
                 "created_at": null,
                 "expires_at": null,
+                "capability": null,
                 "reason": null,
                 "added_packet_count": 0
               },
@@ -255,6 +302,9 @@
             },
             {
               "case_id": "signing-subkey-expired-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "control": "signing-subkey-live-control",
               "state_at_signature": "expired",
               "independent_other_subject": "live",
               "actual_signer_role": "subkey",
@@ -265,6 +315,7 @@
                 "target": "subkey",
                 "created_at": "2026-09-01T00:00:01Z",
                 "expires_at": "2026-09-05T00:00:00Z",
+                "capability": "sign",
                 "reason": null,
                 "added_packet_count": 1
               },
@@ -277,6 +328,9 @@
             },
             {
               "case_id": "signing-subkey-hard-revoked-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "control": "signing-subkey-live-control",
               "state_at_signature": "hard-revoked",
               "independent_other_subject": "live",
               "actual_signer_role": "subkey",
@@ -287,6 +341,7 @@
                 "target": "subkey",
                 "created_at": "2026-09-05T00:00:00Z",
                 "expires_at": null,
+                "capability": null,
                 "reason": "KeyCompromised",
                 "added_packet_count": 1
               },
@@ -311,8 +366,8 @@
           "specification": {
             "identity": "specification",
             "family": "specification",
-            "bytes": 3685,
-            "sha256": "87f0cc1e07b1d7833cd00331bfe1720f94ca53ed1c11061be1405bd739d1a31e"
+            "bytes": 4295,
+            "sha256": "acf5460f197694b9bf7af99008b57c0728f037c8e14e4b9c74bb1f950429b710"
           },
           "rule_binding": "pending-owning-review",
           "counts_are_telemetry": true,
@@ -415,20 +470,20 @@
           "specification": {
             "identity": "specification",
             "family": "specification",
-            "bytes": 3685,
-            "sha256": "87f0cc1e07b1d7833cd00331bfe1720f94ca53ed1c11061be1405bd739d1a31e"
+            "bytes": 4295,
+            "sha256": "acf5460f197694b9bf7af99008b57c0728f037c8e14e4b9c74bb1f950429b710"
           },
           "inspection": {
             "identity": "inspection",
             "family": "inspection",
-            "bytes": 3089,
-            "sha256": "6da5cc1498adc99fb4b2c7ea06e75dd599c5053c5027519ba649ab31eead73a4"
+            "bytes": 3735,
+            "sha256": "b0a640bea3c5b705cd2f1ef0419f9c5173099f9562e3b58ac31873e900f9ce78"
           },
           "diagnostic": {
             "identity": "diagnostic",
             "family": "diagnostic",
             "bytes": 1400,
-            "sha256": "af79a0f06ec22b500ce050078b022fa6abfcc39e547f62183e2dc701a435fb63"
+            "sha256": "a7afb3080baafe3e0e21022532cc48befd1e0a1e079ae2f0c4be218c812aefc5"
           },
           "cases": [
             {
@@ -532,8 +587,8 @@
               "artifact": {
                 "identity": "specification",
                 "family": "specification",
-                "bytes": 3685,
-                "sha256": "87f0cc1e07b1d7833cd00331bfe1720f94ca53ed1c11061be1405bd739d1a31e"
+                "bytes": 4295,
+                "sha256": "acf5460f197694b9bf7af99008b57c0728f037c8e14e4b9c74bb1f950429b710"
               },
               "classification": "inert-source-proposal",
               "roles": [
@@ -545,8 +600,8 @@
               "artifact": {
                 "identity": "inspection",
                 "family": "inspection",
-                "bytes": 3089,
-                "sha256": "6da5cc1498adc99fb4b2c7ea06e75dd599c5053c5027519ba649ab31eead73a4"
+                "bytes": 3735,
+                "sha256": "b0a640bea3c5b705cd2f1ef0419f9c5173099f9562e3b58ac31873e900f9ce78"
               },
               "classification": "inert-source-proposal",
               "roles": [
@@ -559,7 +614,7 @@
                 "identity": "diagnostic",
                 "family": "diagnostic",
                 "bytes": 1400,
-                "sha256": "af79a0f06ec22b500ce050078b022fa6abfcc39e547f62183e2dc701a435fb63"
+                "sha256": "a7afb3080baafe3e0e21022532cc48befd1e0a1e079ae2f0c4be218c812aefc5"
               },
               "classification": "inert-source-proposal",
               "roles": [
@@ -572,7 +627,7 @@
                 "identity": "result",
                 "family": "result",
                 "bytes": 2235,
-                "sha256": "33450dcb23cca1493a6bef40e2abff77330b79f405bca29142c2baf4fe0f2b94"
+                "sha256": "f581ebfc6f092fdaacf797d4d9c8a3a033fa187be940f67c80e2eb5ba6e14332"
               },
               "classification": "inert-source-proposal",
               "roles": [
@@ -596,8 +651,8 @@
           "subject": {
             "identity": "specification",
             "family": "specification",
-            "bytes": 3685,
-            "sha256": "87f0cc1e07b1d7833cd00331bfe1720f94ca53ed1c11061be1405bd739d1a31e"
+            "bytes": 4295,
+            "sha256": "acf5460f197694b9bf7af99008b57c0728f037c8e14e4b9c74bb1f950429b710"
           },
           "predecessors": [],
           "decision": "not-accepted",

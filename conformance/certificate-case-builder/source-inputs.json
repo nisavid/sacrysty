@@ -100,6 +100,15 @@
       "classification": "public-source",
       "role": "approved file/text policy check",
       "url": "https://github.com/nisavid/sacrysty/blob/babd4ddca440a27351531a7c5eb2416adb4a76f0/scripts/check-repository.sh"
+    },
+    {
+      "path": "docs/agents/commit-signing.md",
+      "revision": "babd4ddca440a27351531a7c5eb2416adb4a76f0",
+      "bytes": 18708,
+      "sha256": "7b53dfec102322e03258a5052b5c8e27b101d82b37fc7fe4c80bd930f2a5e5d2",
+      "classification": "public-source",
+      "role": "contribution-signing procedure; no signing performed",
+      "url": "https://github.com/nisavid/sacrysty/blob/babd4ddca440a27351531a7c5eb2416adb4a76f0/docs/agents/commit-signing.md"
     }
   ],
   "procedure_invocation": "capturing-agent-procedures: consume accepted v5 and actual decisions/grant, facts/errata, candidate inventory/reviews and these maintained sources before their separately authorized dependent operations; record actually used revision",

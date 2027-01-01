@@ -40,6 +40,39 @@ definitions. No remote resolution, arbitrary file reference, format validator,
 or general-purpose JSON Schema conformance is claimed. Cross-record equations
 below are additional candidate constraints enforced by the checker.
 
+## Construction fields and time equations
+
+The specification schema owns the construction. Its `construction` object
+holds `standard`, `primary_algorithm`, `subkey_algorithm`, `created_at`,
+`user_ids`, and three closed groups:
+
+| Group | Members |
+| --- | --- |
+| `signature_form` | `kind`, `data_mode`, `signer_role`, `created_at`, `expires_at`, `hash_algorithm` |
+| `common_control_lifetimes.primary_direct_key` and `.subkey_binding` | `packet`, `issuer`, `target`, `created_at`, `expires_at`, `duration_seconds_from_C`, `capability`; `subkey_binding` also has `embedded_primary_key_binding` with `required`, `issuer`, `target`, `observation` |
+| `status_policy` | `hard_revocation_reason`, `re_legitimation`, `status_material`, `independent_other_subject_meaning` |
+
+Each value appears once, in its group. The `observation` value
+`required-not-observed` means that a later inspection must establish the
+subkey-issued cross-signature; this source has not observed one.
+
+For the specification record, the checker derives the time plan and rejects
+the bundle unless all of these hold:
+
+- C < U < E, E = R, and R < S < T < L.
+- E − C is 345600 seconds and L − C is 1641600 seconds, and
+  `expiry_seconds_from_C` records the same two durations.
+- `construction.created_at` is C. `signature_form.created_at` is S and its
+  `expires_at` is null.
+- Both common controls run from C to L, and their `duration_seconds_from_C`
+  is L − C.
+- In `verifier`, `signature_liveness_at` is T, `time` and `policy_as_of` are T
+  as a date, and `not_before` and `not_after` are null.
+
+The state at S follows. A live control's common status covers S. An expired
+target's replacement status ends at E, before S. A hard-revoked target was
+revoked at R, before S, with no re-legitimation.
+
 ## Parsing and canonical bytes
 
 Input is UTF-8 JSON with unique members at every object level. Floats,
@@ -57,6 +90,41 @@ use readable formatting. Record references hash canonical bytes, not the
 pretty-printed fixture bundle or its wrapper. Public source references hash
 the source's exact UTF-8 bytes. SHA-256 equality establishes byte identity
 only.
+
+## Direct-check limits
+
+The checker refuses a bundle or schema file that exceeds any of these limits:
+
+| Constant | Value | Applies to | Identifier |
+| --- | ---: | --- | --- |
+| `MAX_BUNDLE_BYTES` | 1048576 | the bundle file | `LIMIT_INPUT_BYTES` |
+| `MAX_SCHEMA_BYTES` | 262144 | each of the seven schema files | `LIMIT_INPUT_BYTES` |
+| `MAX_STRING_TOKEN_BYTES` | 262144 | each key or string value as spelled in the source | `LIMIT_STRING_BYTES` |
+| `MAX_STRING_UTF8_BYTES` | 262144 | each key or string value after decoding, in UTF-8 bytes | `LIMIT_STRING_BYTES` |
+| `MAX_DEPTH` | 32 | nested objects and arrays, root included | `LIMIT_DEPTH` |
+| `MAX_CONTAINER_ITEMS` | 64 | members of each object and items of each array | `LIMIT_COLLECTION_ITEMS` |
+
+A value at a limit passes. Token bytes are those strictly between the quotes,
+with every escape counted as written: `\n` counts 2 and `\u0080` counts 6. No
+escape decodes to more bytes than its spelling, so with these equal string
+limits the decoded limit restricts nothing further.
+
+The order is fixed:
+
+1. Read at most one byte more than the file limit.
+2. Scan the raw bytes for string, depth, and item limits, before UTF-8
+   decoding. The scan is not a second parser; the strict loader reports
+   malformed JSON.
+3. Decode and parse as described above.
+4. Measure depth, items, and string bytes again on the decoded values. This
+   independent check catches a defective or skipped scan. It runs after
+   parsing, so it does not bound the cost of parsing.
+5. Apply the schemas and bundle constraints.
+
+Tighter schema cardinalities still apply. These limits cover only this
+checker's own JSON inputs. They do not change the maintained process limits
+or add a file-count or aggregate-tree limit. Changing one renews the checker,
+tests, threat, and compatibility reviews.
 
 ## Typed references and bundle joins
 
@@ -82,12 +150,38 @@ specification's payload must match the supplied public bytes, SHA-256,
 SHA-512, and length. The published revision and Git blob are fixed plan
 metadata; the checker does not claim that hashing alone verifies publication.
 
-Inspection and proposed-result rows retain the six ordered cases and fixed
-metadata from the accepted construction plan. They contain symbolic roles
-and required packet deltas, not packet bytes or invented fingerprints.
+The specification is the bundle's only source for the six ordered cases and
+the construction values. A schema constant can reject a changed literal in
+one record, but it does not show that two records agree. After reference
+resolution, the checker therefore derives what the other records must say.
+Each join failure starts with a stable identifier:
+
+| Identifier | Rejects when |
+| --- | --- |
+| `JOIN_INSPECTION_SPECIFICATION` | the inspection rows are not exactly the six complete rows derived from the specification's cases, times, construction, and status policy |
+| `JOIN_DIAGNOSTIC_SPECIFICATION` | the samples' order, count, `case_id`, `good`, `total`, or `threshold` differs from the specification's cases |
+| `JOIN_RESULT_SPECIFICATION` | the result rows are not exactly the specification's cases, or the result, inspection, and diagnostic records name different specifications |
+
+Each inspection row holds `case_id`, `family`, `subject`, `control`,
+`state_at_signature`, `independent_other_subject`, `actual_signer_role`,
+`embedded_primary_key_binding`, `delta`, `common_inputs`, and `isolation`.
+The inspection schema fixes the row shape; its constants are not a second
+authority for the derived values. A `delta` holds `packet`, `issuer`,
+`target`, `created_at`, `expires_at`, `capability`, `reason`, and
+`added_packet_count`. An expiry delta's `capability` is that of the common
+packet it replaces: `certify` for DirectKey and `sign` for SubkeyBinding. It
+is null for controls and revocations. `independent_other_subject: live` means
+only that the other subject's own metadata follows its common C-through-L
+status; a disqualified certificate can still make its subkey unusable.
+
+For a later producer, a negative case and its control have the same payload,
+detached-signature, and common-packet bytes. The negative certificate's
+top-level packets are its control's followed by exactly the one status packet
+in `delta`. No packet bytes or fingerprints exist in these records.
+
 Diagnostic examples contain authored text, counts, and ordered disjoint
-half-open byte ranges within that text, aligned to UTF-8 boundaries. Their
-case order and counts match the specification. Counts remain telemetry;
+half-open byte ranges within that text, aligned to UTF-8 boundaries. Counts
+remain telemetry;
 `rule_binding: pending-owning-review` and false observed-stream/verification
 flags cannot be promoted into a measured result or an actual sqv diagnosis.
 
@@ -125,7 +219,8 @@ The approved seams are `load_record(bytes)`, `canonical_bytes(value)`,
 `EvidenceValidator.validate_bundle(bundle)` in
 `conformance/check-certificate-case-evidence.py`. Document validation checks
 structure/fixed metadata only; bundle validation adds identity, ordering,
-range, classification, and lifecycle joins.
+time, record-to-record, range, classification, and lifecycle constraints.
+`check_bundle(path, schema_directory)` runs the whole check on one file.
 
 The explicit source-only commands are:
 
@@ -136,8 +231,10 @@ python -B conformance/check-certificate-case-evidence.py fixtures/certificate-ca
 
 Inspect complete source/imports, argv, inert inputs, effects, and source
 identities before running under the actual finite check grant. These commands
-read local schema and authored text/JSON; they perform no build, crypto,
-subprocess, network, key access, material generation, or cleanup scenario.
+read local schema and authored text/JSON; the tests also write inert JSON to
+a temporary directory and delete it. They perform no build, crypto,
+subprocess, network, key access, material generation, or process-cleanup
+scenario.
 Do not substitute a whole conformance/synthetic runner or unrestricted test
 discovery. Passing these checks establishes this proposed source layer only.
 
@@ -146,5 +243,5 @@ builder/lock implementation, packet cryptographic joins, observed tool closure
 and invocation pipeline, actual process/failure retention, genesis binding,
 full provenance/consumer joins, independent reviews, and normative approval
 are incomplete. Changes renew affected checks and review. Keep source and
-check receipts tied to the frozen uncommitted candidate; do not claim a new
-Git commit or accepted immutable implementation before its separate gate.
+check receipts tied to the exact candidate revision; do not claim an accepted
+immutable implementation before its separate gate.

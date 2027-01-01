@@ -2,6 +2,7 @@
 """Proposed inert certificate-case record validation; no cryptographic operations."""
 
 import argparse
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -15,13 +16,92 @@ STAGES = ("implementation-packet", "review", "acceptance", "consumption", "autho
           "execution-delivery", "post-exit-delivery", "genesis-completion",
           "evidence-review", "admission", "publication")
 
+# Direct source-check limits. They bound this checker's own JSON inputs only.
+MAX_BUNDLE_BYTES = 1048576
+MAX_SCHEMA_BYTES = 262144
+MAX_STRING_TOKEN_BYTES = 262144
+MAX_STRING_UTF8_BYTES = 262144
+MAX_DEPTH = 32
+MAX_CONTAINER_ITEMS = 64
+
+CASE_COUNT = 6
+EXPIRY_SECONDS = {"E": 345600, "L": 1641600}
+
 
 class EvidenceError(ValueError):
     """The inert record does not satisfy the proposed source grammar."""
 
 
+def read_bounded(path, limit):
+    """Read a source file, holding at most one byte more than its limit."""
+    with open(path, "rb") as source:
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise EvidenceError(f"LIMIT_INPUT_BYTES: {Path(path).name} exceeds {limit} bytes")
+    return data
+
+
+def scan_raw_limits(data):
+    """Reject over-limit raw JSON before decoding; syntax stays with the loader."""
+    item_counts = []
+    awaiting_item = False
+    in_string = escaped = False
+    token_bytes = 0
+    for byte in data:
+        if in_string:
+            if byte == 0x22 and not escaped:  # closing quote
+                in_string = False
+                continue
+            token_bytes += 1
+            if token_bytes > MAX_STRING_TOKEN_BYTES:
+                raise EvidenceError(f"LIMIT_STRING_BYTES: string token exceeds {MAX_STRING_TOKEN_BYTES} bytes")
+            escaped = byte == 0x5C and not escaped
+            continue
+        if byte in b" \t\r\n:":
+            continue
+        if byte == 0x2C:  # comma
+            awaiting_item = True
+            continue
+        if byte in b"]}":
+            if item_counts:
+                item_counts.pop()
+            awaiting_item = False
+            continue
+        if awaiting_item and item_counts:
+            item_counts[-1] += 1
+            if item_counts[-1] > MAX_CONTAINER_ITEMS:
+                raise EvidenceError(f"LIMIT_COLLECTION_ITEMS: container exceeds {MAX_CONTAINER_ITEMS} items")
+        awaiting_item = False
+        if byte == 0x22:
+            in_string = True
+            token_bytes = 0
+        elif byte in b"[{":
+            if len(item_counts) == MAX_DEPTH:
+                raise EvidenceError(f"LIMIT_DEPTH: nesting exceeds {MAX_DEPTH} levels")
+            item_counts.append(0)
+            awaiting_item = True
+
+
+def check_decoded_limits(value, depth=1):
+    """Measure the same limits again on the decoded values the checker uses."""
+    if type(value) is str:
+        if len(value.encode("utf-8", "surrogatepass")) > MAX_STRING_UTF8_BYTES:
+            raise EvidenceError(f"LIMIT_STRING_BYTES: decoded string exceeds {MAX_STRING_UTF8_BYTES} bytes")
+    elif type(value) in (dict, list):
+        if depth > MAX_DEPTH:
+            raise EvidenceError(f"LIMIT_DEPTH: decoded nesting exceeds {MAX_DEPTH} levels")
+        if len(value) > MAX_CONTAINER_ITEMS:
+            raise EvidenceError(f"LIMIT_COLLECTION_ITEMS: decoded container exceeds {MAX_CONTAINER_ITEMS} items")
+        if type(value) is dict:
+            for key in value:
+                check_decoded_limits(key, depth + 1)
+            value = value.values()
+        for item in value:
+            check_decoded_limits(item, depth + 1)
+
+
 def load_record(data):
-    """Read JSON source bytes; this does not validate a certificate."""
+    """Read limited JSON source bytes; this does not validate a certificate."""
     def members(pairs):
         result = {}
         for name, value in pairs:
@@ -40,9 +120,11 @@ def load_record(data):
             raise EvidenceError("JSON integer outside exact safe domain")
         return int(value)
 
+    scan_raw_limits(data)
     try:
         value = json.loads(data.decode("utf-8"), object_pairs_hook=members,
                            parse_int=integer, parse_float=reject_number, parse_constant=reject_number)
+        check_decoded_limits(value)
         _json_value(value)
         return value
     except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
@@ -81,8 +163,122 @@ def canonical_bytes(value):
 
 def load_schemas(directory):
     """Read seven fixed local schema sources; references never fetch remote data."""
-    return {name: load_record((Path(directory) / (name + "-v1.schema.json")).read_bytes())
+    return {name: load_record(read_bounded(Path(directory) / (name + "-v1.schema.json"), MAX_SCHEMA_BYTES))
             for name in ("definitions",) + FAMILIES}
+
+
+def _instant(value):
+    """Parse the one accepted spelling of a whole-second UTC instant."""
+    spelling = "%Y-%m-%dT%H:%M:%SZ"
+    try:
+        instant = datetime.strptime(value, spelling)
+        if instant.strftime(spelling) == value:
+            return instant
+    except (TypeError, ValueError):
+        pass
+    raise EvidenceError("specification time is not a whole-second UTC instant")
+
+
+def check_time_equations(specification):
+    """Derive the time plan from the specification body; equal prose is not enough."""
+    times = specification["times"]
+    at = {name: _instant(value) for name, value in times.items()}
+    seconds = {name: int((at[name] - at["C"]).total_seconds()) for name in EXPIRY_SECONDS}
+    construction = specification["construction"]
+    signature = construction["signature_form"]
+    verifier = specification["verifier"]
+    date = at["T"].strftime("%Y%m%d")
+    equations = [
+        ("C < U < E", at["C"] < at["U"] < at["E"]),
+        ("E = R", at["E"] == at["R"]),
+        ("R < S < T < L", at["R"] < at["S"] < at["T"] < at["L"]),
+    ]
+    for name, expected in EXPIRY_SECONDS.items():
+        equations += [
+            (f"{name} - C = {expected} seconds", seconds[name] == expected),
+            (f"expiry_seconds_from_C.{name} = {name} - C",
+             specification["expiry_seconds_from_C"][name] == seconds[name]),
+        ]
+    equations += [
+        ("construction.created_at = C", construction["created_at"] == times["C"]),
+        ("construction.signature_form.created_at = S", signature["created_at"] == times["S"]),
+        ("construction.signature_form.expires_at = null", signature["expires_at"] is None),
+    ]
+    for name, control in construction["common_control_lifetimes"].items():
+        prefix = f"construction.common_control_lifetimes.{name}"
+        equations += [
+            (f"{prefix}.created_at = C", control["created_at"] == times["C"]),
+            (f"{prefix}.expires_at = L", control["expires_at"] == times["L"]),
+            (f"{prefix}.duration_seconds_from_C = L - C", control["duration_seconds_from_C"] == seconds["L"]),
+        ]
+    equations += [
+        ("verifier.signature_liveness_at = T", verifier["signature_liveness_at"] == times["T"]),
+        ("verifier.time = T as a date", verifier["time"] == date),
+        ("verifier.policy_as_of = T as a date", verifier["policy_as_of"] == date),
+        ("verifier.not_before = null", verifier["not_before"] is None),
+        ("verifier.not_after = null", verifier["not_after"] is None),
+    ]
+    for equation, holds in equations:
+        if not holds:
+            raise EvidenceError("specification time equation differs: " + equation)
+
+
+def derive_inspection_rows(specification):
+    """Derive every complete inspection row from one specification body."""
+    def underivable(detail):
+        raise EvidenceError("JOIN_INSPECTION_SPECIFICATION: " + detail)
+
+    times = specification["times"]
+    construction = specification["construction"]
+    policy = construction["status_policy"]
+    lifetimes = construction["common_control_lifetimes"]
+    binding = lifetimes["subkey_binding"]["embedded_primary_key_binding"]
+    if binding["required"] is not True:
+        underivable("the embedded primary-key binding is not required")
+    if policy["re_legitimation"] is not False:
+        underivable("the status policy allows re-legitimation")
+    if policy["independent_other_subject_meaning"] != "independent-metadata-only":
+        underivable("the other subject's meaning is not independent metadata")
+    controls = {"certificate": ("primary_direct_key", "subkey_binding", "KeyRevocation"),
+                "signing-subkey": ("subkey_binding", "primary_direct_key", "SubkeyRevocation")}
+
+    rows = []
+    for case in specification["cases"]:
+        if case["subject"] not in controls:
+            underivable("unknown subject")
+        own_name, other_name, revocation_packet = controls[case["subject"]]
+        own, other = lifetimes[own_name], lifetimes[other_name]
+        if not _instant(other["created_at"]) <= _instant(times["S"]) < _instant(other["expires_at"]):
+            underivable("the other subject's common status does not cover S")
+        delta = dict(packet="none", issuer="none", target="none", created_at=None,
+                     expires_at=None, capability=None, reason=None, added_packet_count=0)
+        state = case["state_at_signature"]
+        if state != "live":
+            delta.update(issuer=own["issuer"], target=own["target"], added_packet_count=1)
+        if state == "expired":
+            # The replacement keeps the capability of the common packet it replaces.
+            delta.update(packet=own["packet"], created_at=times["U"], expires_at=times["E"],
+                         capability=own["capability"])
+        elif state == "hard-revoked":
+            delta.update(packet=revocation_packet, created_at=times["R"],
+                         reason=policy["hard_revocation_reason"])
+        elif state != "live":
+            underivable("unknown state at signature")
+        rows.append({
+            "case_id": case["id"],
+            "family": case["family"],
+            "subject": case["subject"],
+            "control": case["control"],
+            "state_at_signature": state,
+            "independent_other_subject": "live",
+            "actual_signer_role": construction["signature_form"]["signer_role"],
+            "embedded_primary_key_binding": binding["observation"],
+            "delta": delta,
+            "common_inputs": ["payload", "signature", "common-packets"],
+            "isolation": ("control" if case["control"] == case["id"]
+                          else "equal-common-bytes-plus-one-status-packet"),
+        })
+    return rows
 
 
 class EvidenceValidator:
@@ -157,6 +353,26 @@ class EvidenceValidator:
         self._check(record, self.schemas[family], family)
         return family
 
+    def _join_inspection(self, inspection, specification):
+        expected = derive_inspection_rows(specification)
+        if len(expected) != CASE_COUNT or canonical_bytes(inspection["cases"]) != canonical_bytes(expected):
+            raise EvidenceError("JOIN_INSPECTION_SPECIFICATION: rows differ from the specification")
+
+    def _join_diagnostic(self, diagnostic, specification):
+        projected = [[sample[name] for name in ("case_id", "good", "total", "threshold")]
+                     for sample in diagnostic["samples"]]
+        expected = [[case[name] for name in ("id", "proposed_good", "proposed_total", "threshold")]
+                    for case in specification["cases"]]
+        if canonical_bytes(projected) != canonical_bytes(expected):
+            raise EvidenceError("JOIN_DIAGNOSTIC_SPECIFICATION: samples differ from the specification")
+
+    def _join_result(self, result, specification, inspection, diagnostic):
+        target = canonical_bytes(result["specification"])
+        if any(canonical_bytes(record["specification"]) != target for record in (inspection, diagnostic)):
+            raise EvidenceError("JOIN_RESULT_SPECIFICATION: records name different specifications")
+        if canonical_bytes(result["cases"]) != canonical_bytes(specification["cases"]):
+            raise EvidenceError("JOIN_RESULT_SPECIFICATION: rows differ from the specification")
+
     def validate_bundle(self, bundle):
         """Check an ordered bundle of authored records, without constructing material."""
         if type(bundle) is not dict or set(bundle) != {"schema", "evidence_class", "sources", "records"}:
@@ -198,6 +414,9 @@ class EvidenceValidator:
             if entry["family"] != "public-source" or type(entry["content_utf8"]) is not str:
                 raise EvidenceError("source must be public UTF-8 text")
             register(entry["identity"], "public-source", entry["content_utf8"].encode("utf-8"))
+        def referenced_body(reference):
+            return available[reference["identity"]]["record"]["body"]
+
         seen = set()
         lifecycle_stages = set()
         for entry in bundle["records"]:
@@ -212,12 +431,14 @@ class EvidenceValidator:
                         or source["bytes"] != payload["bytes"] or source["sha256"] != payload["sha256"]
                         or hashlib.sha512(source["data"]).hexdigest() != payload["sha512"]):
                     raise EvidenceError("public payload identity differs from fixed specification")
+                check_time_equations(entry["record"]["body"])
+            elif family == "inspection":
+                body = entry["record"]["body"]
+                self._join_inspection(body, referenced_body(body["specification"]))
             elif family == "diagnostic":
                 body = entry["record"]["body"]
-                specification = available[body["specification"]["identity"]]["record"]["body"]
-                for sample, case in zip(body["samples"], specification["cases"]):
-                    if sample["case_id"] != case["id"] or sample["good"] != case["proposed_good"]:
-                        raise EvidenceError("diagnostic case order/count join differs")
+                self._join_diagnostic(body, referenced_body(body["specification"]))
+                for sample in body["samples"]:
                     data = sample["text"].encode("utf-8")
                     last_end = 0
                     for span in sample["spans"]:
@@ -230,6 +451,11 @@ class EvidenceValidator:
                         except UnicodeError as error:
                             raise EvidenceError("diagnostic span splits UTF-8") from error
                         last_end = end
+            elif family == "result":
+                # Both dependencies are already registered, so their own joins passed.
+                body = entry["record"]["body"]
+                self._join_result(body, referenced_body(body["specification"]),
+                                  referenced_body(body["inspection"]), referenced_body(body["diagnostic"]))
             elif family == "provenance":
                 body = entry["record"]["body"]
                 if seen != {"specification", "inspection", "diagnostic", "result"}:
@@ -259,7 +485,7 @@ class EvidenceValidator:
                 if len(predecessors) != (0 if index == 0 else 1):
                     raise EvidenceError("lifecycle predecessor cardinality differs")
                 if predecessors:
-                    previous = available[predecessors[0]["identity"]]["record"]["body"]
+                    previous = referenced_body(predecessors[0])
                     if previous["stage"] != STAGES[index - 1] or previous["subject"] != body["subject"]:
                         raise EvidenceError("lifecycle predecessor stage/subject differs")
                 key = (body["subject"]["identity"], stage)
@@ -275,14 +501,19 @@ class EvidenceValidator:
         return len(bundle["records"])
 
 
-def main():
+def check_bundle(path, schema_directory):
+    """Run the whole source check on one bundle file; return its record count."""
+    validator = EvidenceValidator(load_schemas(schema_directory))
+    return validator.validate_bundle(load_record(read_bounded(path, MAX_BUNDLE_BYTES)))
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path, help="authored inert bundle JSON; no crypto input")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     root = Path(__file__).resolve().parent.parent
     try:
-        validator = EvidenceValidator(load_schemas(root / "conformance/certificate-case-builder/schemas"))
-        count = validator.validate_bundle(load_record(args.bundle.read_bytes()))
+        count = check_bundle(args.bundle, root / "conformance/certificate-case-builder/schemas")
     except (EvidenceError, OSError, UnicodeError, RecursionError) as error:
         print(f"invalid inert record: {error}", file=sys.stderr)
         return 1

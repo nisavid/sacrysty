@@ -129,18 +129,49 @@
           "const": {
             "standard": "RFC9580",
             "primary_algorithm": "Ed25519",
-            "primary_capability": "certify",
             "subkey_algorithm": "Ed25519",
-            "subkey_capability": "sign",
             "created_at": "2026-09-01T00:00:00Z",
-            "hash_algorithm": "SHA512",
             "user_ids": 0,
-            "signature_created_at": "2026-09-06T00:00:00Z",
-            "signature_expiry": null,
-            "embedded_primary_key_binding": "required-not-observed",
-            "status_material": "supplied-certificate",
-            "revocation_reason": "KeyCompromised",
-            "re_legitimation": false
+            "signature_form": {
+              "kind": "detached",
+              "data_mode": "binary",
+              "signer_role": "subkey",
+              "created_at": "2026-09-06T00:00:00Z",
+              "expires_at": null,
+              "hash_algorithm": "SHA512"
+            },
+            "common_control_lifetimes": {
+              "primary_direct_key": {
+                "packet": "DirectKey",
+                "issuer": "primary",
+                "target": "primary",
+                "created_at": "2026-09-01T00:00:00Z",
+                "expires_at": "2026-09-20T00:00:00Z",
+                "duration_seconds_from_C": 1641600,
+                "capability": "certify"
+              },
+              "subkey_binding": {
+                "packet": "SubkeyBinding",
+                "issuer": "primary",
+                "target": "subkey",
+                "created_at": "2026-09-01T00:00:00Z",
+                "expires_at": "2026-09-20T00:00:00Z",
+                "duration_seconds_from_C": 1641600,
+                "capability": "sign",
+                "embedded_primary_key_binding": {
+                  "required": true,
+                  "issuer": "subkey",
+                  "target": "primary",
+                  "observation": "required-not-observed"
+                }
+              }
+            },
+            "status_policy": {
+              "hard_revocation_reason": "KeyCompromised",
+              "re_legitimation": false,
+              "status_material": "supplied-certificate",
+              "independent_other_subject_meaning": "independent-metadata-only"
+            }
           }
         },
         "verifier": {

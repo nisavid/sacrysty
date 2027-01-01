@@ -44,15 +44,19 @@ would widen it to 23:59:59Z and is outside this plan.
 | signing-subkey-hard-revoked-at-signature | hard revoked | 1 | 0/1/1 |
 
 Each family prescribes an Ed25519 certification-only primary and signing-only
-subkey created at C, live bindings through L, a required valid embedded
-primary-key-binding signature, no user ID, and an Ed25519 detached binary
-signature made by the subkey at S with SHA-512. Each negative adds exactly
-one primary-issued status packet to its control: DirectKey or SubkeyBinding
-expiry update at U ending at E, or KeyRevocation or SubkeyRevocation with
-KeyCompromised at R. Hard revocation has no later re-legitimation. Common
+subkey created at C, and no user ID. In `signature_form`, the signature is
+detached and binary, made by the subkey at S with SHA-512. In
+`common_control_lifetimes`, the primary's DirectKey and the SubkeyBinding both
+run from C through L, and the SubkeyBinding requires a valid embedded
+primary-key-binding signature. Each negative adds exactly one primary-issued
+status packet to its control: DirectKey or SubkeyBinding expiry update at U
+ending at E, which keeps the `capability` of the packet it replaces, or
+KeyRevocation or SubkeyRevocation with KeyCompromised at R. Hard revocation
+has no later re-legitimation. Common
 packets, payload, and signature must remain equal; the other subject's
 independent metadata remains live. These are construction requirements,
-not observed packet or key data.
+not observed packet or key data. The specification schema defines the fields,
+and the grammar proposal states the equations and joins that hold them together.
 
 The authored bundle in `fixtures/certificate-case-evidence/` contains no
 OpenPGP material. Its diagnostic text is an inert example without an accepted
