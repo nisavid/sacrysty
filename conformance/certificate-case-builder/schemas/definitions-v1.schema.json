@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "io.nisavid.sacrysty.certificate-case-definitions/v1",
+  "$defs": {
+    "reference": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*)$(?![\\s\\S])"
+        },
+        "family": {
+          "type": "string",
+          "enum": [
+            "specification",
+            "inspection",
+            "diagnostic",
+            "result",
+            "provenance",
+            "lifecycle",
+            "public-source"
+          ]
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{64})$(?![\\s\\S])"
+        }
+      },
+      "required": [
+        "identity",
+        "family",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "identity": {
+      "type": "string",
+      "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*)$(?![\\s\\S])"
+    },
+    "specification-reference": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*)$(?![\\s\\S])"
+        },
+        "family": {
+          "const": "specification"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{64})$(?![\\s\\S])"
+        }
+      },
+      "required": [
+        "identity",
+        "family",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "inspection-reference": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*)$(?![\\s\\S])"
+        },
+        "family": {
+          "const": "inspection"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{64})$(?![\\s\\S])"
+        }
+      },
+      "required": [
+        "identity",
+        "family",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "diagnostic-reference": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*)$(?![\\s\\S])"
+        },
+        "family": {
+          "const": "diagnostic"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{64})$(?![\\s\\S])"
+        }
+      },
+      "required": [
+        "identity",
+        "family",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "result-reference": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*)$(?![\\s\\S])"
+        },
+        "family": {
+          "const": "result"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{64})$(?![\\s\\S])"
+        }
+      },
+      "required": [
+        "identity",
+        "family",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "provenance-reference": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*)$(?![\\s\\S])"
+        },
+        "family": {
+          "const": "provenance"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{64})$(?![\\s\\S])"
+        }
+      },
+      "required": [
+        "identity",
+        "family",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "lifecycle-reference": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*)$(?![\\s\\S])"
+        },
+        "family": {
+          "const": "lifecycle"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{64})$(?![\\s\\S])"
+        }
+      },
+      "required": [
+        "identity",
+        "family",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "public-source-reference": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*)$(?![\\s\\S])"
+        },
+        "family": {
+          "const": "public-source"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{64})$(?![\\s\\S])"
+        }
+      },
+      "required": [
+        "identity",
+        "family",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

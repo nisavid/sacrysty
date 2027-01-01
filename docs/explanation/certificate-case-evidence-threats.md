@@ -1,0 +1,85 @@
+# Certificate-case evidence review questions
+
+This draft gives the owning security, cryptographic, schema, and method review
+the boundaries and unresolved questions of the inert source candidate. It
+retains the accepted requirements in [ADR 0007](../adr/0007-certificate-case-evidence.md);
+it neither accepts a control nor reports a security finding or runtime result.
+
+## Source slice and future boundary
+
+The proposed contract, profile, fixtures, and validator describe six ordered
+cases in separate versioned record families. Authored records carry
+`inert-source-proposal`; no certificate, detached signature, private key,
+observed diagnostic, process result, or execution approval is supplied. A
+validator accepting an inert record would establish only that the record
+satisfies the reviewed source constraints exercised by that check.
+
+| Surface | Source review focus |
+| --- | --- |
+| `contracts/certificate-case-evidence-v1.md` | Exact family grammar, canonical identities, typed backward references, and distinction between proposals and observations. |
+| `profiles/certificate-case-evidence-v1.md` and `fixtures/certificate-case-evidence/` | Exact accepted rule, payload, six rows, times, window, and inert negative records. |
+| `conformance/check-certificate-case-evidence.py` and focused tests | Complete imports/effects, record rejection rules, source joins, diagnostic projections, and limitations of source-only receipts. |
+| Future `conformance/certificate-case-builder/` | Dependency/feature/lock proposal and later exact construction; currently unimplemented. |
+| Maintained `conformance/sq_evidence_process.py`, `conformance/sq-evidence-lib.sh`, and `docs/agents/genesis-validation.md` | Later consumption tied to the reviewed candidate revision; no process or genesis execution in this slice. |
+
+Protected evidence includes the identity of the payload and common packets,
+the distinction between certificate and actual signing-subkey status, the
+binding from raw invocation to retained projection, and the separate authority
+for source acceptance, execution, admission, and publication. Future private
+keys and raw streams belong outside the public retained tree and source
+checkout; this slice creates neither.
+
+## Questions for the owning review
+
+The following are hypotheses to investigate, not established vulnerabilities.
+Record inputs can be malformed or mismatched even when individually hashable;
+their hashes establish bytes, not truth or authority.
+
+| Boundary and possible mistaken claim | Question and required review evidence |
+| --- | --- |
+| Inert record accepted as an observation | Does every family and consumer retain the inert classification and refuse admission or operational use? Review exact schemas and positive/negative tests. |
+| Stale or cyclic evidence accepted | Are source joins literal and typed, and are self/forward references, review-of-self, stale identities, and admission mutation rejected? Review lifecycle and provenance tests. |
+| Wrong certificate subject tested | Do the equations bind issuer, target, actual signer, algorithms, exact times, status, embedded binding, and one added packet to the correct control? Metadata tests cannot establish constructed packet validity. |
+| Failure attributed to status from counts alone | Does one invocation bind inputs, arguments, raw bounded streams, exit/count grammar, source-tied diagnosis, half-open ranges, and public projection? Retain alternative-failure cases; counts remain telemetry. |
+| Static inventory promoted to trusted runtime closure | What later build and invocation receipts establish source-to-executable correspondence, backend/configuration, loads, and computed reconciliation for every trusted process/module? Static host facts do not answer this. |
+| Private content retained as public evidence | How will later allowlisted transfer and rehash precede cleanup while preserving private classification, failure retention, and disjoint roots? No declassification is selected here. |
+| Process or genesis claim inferred from source tests | Which separately authorized execution will supply outer post-exit evidence and bind actual conformance delivery to the chosen genesis model? No model or run is selected in this slice. |
+
+The accepted construction requires hard KeyCompromised revocation with no
+later re-legitimation, not soft-revocation recovery. Certificate and key
+eligibility are assessed at embedded signature time; signature liveness and
+the creation-time window are assessed at T. Review must not substitute
+verification-time certificate eligibility or a date-only upper bound. The
+other subject's independent metadata being eligible is not proof of usability
+under a disqualified parent certificate.
+
+## Preserved process requirements and limits
+
+Later execution must consume maintained process sources at its reviewed
+revision: 120 seconds per tool, 900 per probe, 1 MiB per stream, and 16 MiB per
+regular file; maintained environment allowlists, new sessions/groups,
+stdin from `/dev/null`, termination waits, and cleanup receipts. No new entry,
+file-count, or aggregate-tree cap is selected. Success/failure, timeout,
+overflow, signal, transfer, cleanup, and retention behavior remain unobserved
+here and require separate authority and evidence.
+
+Cleanup absence is not secure erasure. Same-process-group handling is not
+containment for escaping processes. This candidate makes no claim about
+host/kernel honesty, uncatchable-parent recovery, provider or operating-system
+containment, custody, production, private adoption, or support. These limits
+are retained boundaries, not newly accepted risks or suppressions.
+
+## Review and invocation prerequisites
+
+All nine requirements in ADR 0007 remain blocking. Final owning
+security/crypto/method/schema review and normative maintainer approval must
+cover the same candidate and relevant evidence dependencies as the ordinary
+implementation review. No new provider setup, probe, transfer, replay, or
+cleanup is authorized by this draft.
+
+Using `capturing-agent-procedures`, later consumers load the accepted plan,
+answers, facts/errata, source inventory, current reviews, actual authority,
+and maintained process/genesis sources before dependent operations. The
+implementation packet must not depend on its own later review. An inert
+source-check receipt cannot stand in for build, construction, observation,
+cleanup, genesis, qualification, or admission evidence.
