@@ -216,8 +216,9 @@ Before a join or the lifecycle check reads a referenced record, the checker
 itself also requires a complete reference, as described above, to a record of
 the family that it expects there. It requires a complete reference in each
 provenance entry too. The constant alone fixes
-the remaining values, for example the algorithms and the signature's kind, data
-mode, and hash. The checker does not judge those.
+the remaining values, for example the algorithms, the signature's kind, data
+mode, and hash, and the verifier's `eligibility_at` and
+`signing_capability_subject`. The checker does not judge those.
 
 Each inspection row holds `case_id`, `family`, `subject`, `control`,
 `state_at_signature`, `independent_other_subject`, `actual_signer_role`,
@@ -248,7 +249,7 @@ subkey. It is never appended after the subkey's signatures when its target is
 the primary. Among the signatures on the same key, this plan chooses the exact
 place, so that two builders produce the same order: a revocation stands directly
 after the key that it revokes, before that key's other signatures, and an expiry
-packet stands directly after the common packet that it replaces. The builder's
+packet stands directly after the common packet that it supersedes. The builder's
 review must check both places against the standard. The positions, and the
 absence of any Signature Expiration Time, are requirements on the builder that
 no record field carries yet, so the checker cannot hold them. No packet bytes or

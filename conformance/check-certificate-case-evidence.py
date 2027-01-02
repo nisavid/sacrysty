@@ -470,6 +470,7 @@ class EvidenceValidator:
 
     def validate_bundle(self, bundle):
         """Check an ordered bundle of authored records, without constructing material."""
+        _json_value(bundle)
         if type(bundle) is not dict or set(bundle) != {"schema", "evidence_class", "sources", "records"}:
             raise EvidenceError("bundle has wrong members")
         if bundle["schema"] != BASE + "inert-bundle/v1" or bundle["evidence_class"] != EVIDENCE_CLASS:
@@ -491,6 +492,8 @@ class EvidenceValidator:
             """Check a reference where it is read, whatever shape the schema gives it."""
             if type(reference) is not dict or set(reference) != REFERENCE_MEMBERS:
                 raise EvidenceError("reference has wrong members")
+            if type(reference["identity"]) is not str:
+                raise EvidenceError("reference identity must be a string")
             target = available.get(reference["identity"])
             if target is None:
                 raise EvidenceError("reference is not backward to an available artifact")

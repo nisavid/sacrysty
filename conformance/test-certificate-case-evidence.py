@@ -979,6 +979,37 @@ class ReferenceFamilyTests(unittest.TestCase):
                         evidence.EvidenceValidator(schemas).validate_bundle(bundle)
                     self.assertEqual(str(caught.exception), "reference has wrong members")
 
+    def test_a_join_reads_only_a_well_formed_reference(self):
+        """A further member, another value in its place, or an identity that is no string."""
+        for change, reason in (
+                (lambda reference: {**reference, "note": "extra"}, "reference has wrong members"),
+                (lambda reference: reference["identity"], "reference has wrong members"),
+                (lambda reference: [reference], "reference has wrong members"),
+                (lambda reference: {**reference, "identity": [reference["identity"]]},
+                 "reference identity must be a string")):
+            bundle, schemas = inert_sources()
+            values = body(bundle, "inspection")
+            values["specification"] = change(values["specification"])
+            allow_changed_constants(bundle, schemas, "inspection", "specification")
+            with self.subTest(specification=values["specification"]):
+                with self.assertRaises(evidence.EvidenceError) as caught:
+                    evidence.EvidenceValidator(schemas).validate_bundle(bundle)
+                self.assertEqual(str(caught.exception), reason)
+
+    def test_a_bundle_in_memory_holds_only_json_values(self):
+        """The command reads its bundle through load_record; a direct caller does not."""
+        for change, reason in (
+                (lambda bundle: bundle["sources"][0].update(content_utf8="\ud800"),
+                 "unpaired surrogate in JSON string"),
+                (lambda bundle: bundle["sources"][0].update(content_utf8=b"bytes"),
+                 "unsupported JSON value type")):
+            bundle, schemas = inert_sources()
+            change(bundle)
+            with self.subTest(reason=reason):
+                with self.assertRaises(evidence.EvidenceError) as caught:
+                    evidence.EvidenceValidator(schemas).validate_bundle(bundle)
+                self.assertEqual(str(caught.exception), reason)
+
     def test_provenance_and_lifecycle_read_only_complete_references(self):
         def artifact(bundle, schemas):
             entries = body_schema(schemas, "provenance")["entries"]["items"]["properties"]
