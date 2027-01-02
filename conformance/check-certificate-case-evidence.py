@@ -26,7 +26,23 @@ MAX_STRING_UTF8_BYTES = 262144
 MAX_DEPTH = 32
 MAX_CONTAINER_ITEMS = 64
 
-CASE_COUNT = 6
+# The six accepted cases in order: id, subject, and the subject's state when the signature is made.
+CASE_MEMBERS = ("id", "subject", "state_at_signature")
+CASES = (
+    ("certificate-live-control", "certificate", "live"),
+    ("certificate-expired-at-signature", "certificate", "expired"),
+    ("certificate-hard-revoked-at-signature", "certificate", "hard-revoked"),
+    ("signing-subkey-live-control", "signing-subkey", "live"),
+    ("signing-subkey-expired-at-signature", "signing-subkey", "expired"),
+    ("signing-subkey-hard-revoked-at-signature", "signing-subkey", "hard-revoked"),
+)
+LIVE_CONTROLS = {subject: case_id for case_id, subject, state in CASES if state == "live"}
+# What the accepted plan fixes about the packets that every case shares.
+COMMON_PACKETS = {
+    "primary_direct_key": {"packet": "DirectKey", "issuer": "primary", "target": "primary", "capability": "certify"},
+    "subkey_binding": {"packet": "SubkeyBinding", "issuer": "primary", "target": "subkey", "capability": "sign"},
+}
+EMBEDDED_BINDING = {"required": True, "issuer": "subkey", "target": "primary"}
 # What the accepted rule expects of a signature made in each state.
 OUTCOME_MEMBERS = ("proposed_outcome", "proposed_exit", "proposed_good", "proposed_total", "threshold")
 LIVE_OUTCOME = ["verify", 0, 1, 1, 1]
@@ -258,29 +274,28 @@ def derive_inspection_rows(specification):
     policy = construction["status_policy"]
     lifetimes = construction["common_control_lifetimes"]
     binding = lifetimes["subkey_binding"]["embedded_primary_key_binding"]
-    if binding["required"] is not True:
-        underivable("the embedded primary-key binding is not required")
+    for name, accepted in COMMON_PACKETS.items():
+        if canonical_bytes({member: lifetimes[name][member] for member in accepted}) != canonical_bytes(accepted):
+            underivable(f"{name} is not the accepted common packet")
+    if canonical_bytes({member: binding[member] for member in EMBEDDED_BINDING}) != canonical_bytes(EMBEDDED_BINDING):
+        underivable("the embedded primary-key binding is not the required one")
     if policy["re_legitimation"] is not False:
         underivable("the status policy allows re-legitimation")
     if policy["independent_other_subject_meaning"] != "independent-metadata-only":
         underivable("the other subject's meaning is not independent metadata")
     if policy["hard_revocation_reason"] != "KeyCompromised":
         underivable("the hard revocation reason is not KeyCompromised")
-    if (construction["signature_form"]["signer_role"] != "subkey"
-            or lifetimes["subkey_binding"]["capability"] != "sign"):
-        underivable("the signer is not a signing subkey")
+    if construction["signature_form"]["signer_role"] != "subkey":
+        underivable("the signer is not the signing subkey")
     controls = {"certificate": ("primary_direct_key", "subkey_binding", "KeyRevocation"),
                 "signing-subkey": ("subkey_binding", "primary_direct_key", "SubkeyRevocation")}
 
     cases = specification["cases"]
-    live_subjects = {case["id"]: case["subject"] for case in cases if case["state_at_signature"] == "live"}
-    if len({case["id"] for case in cases}) != len(cases):
-        underivable("a case id is repeated")
+    if [tuple(case[member] for member in CASE_MEMBERS) for case in cases] != list(CASES):
+        underivable("the cases are not the six accepted ones in their order")
 
     rows = []
     for case in cases:
-        if case["subject"] not in controls:
-            underivable("unknown subject")
         own_name, other_name, revocation_packet = controls[case["subject"]]
         own, other = lifetimes[own_name], lifetimes[other_name]
         if not _instant(other["created_at"]) <= _instant(times["S"]) < _instant(other["expires_at"]):
@@ -288,14 +303,12 @@ def derive_inspection_rows(specification):
         delta = dict(packet="none", issuer="none", target="none", created_at=None,
                      expires_at=None, capability=None, reason=None, added_packet_count=0)
         state = case["state_at_signature"]
-        is_control = case["control"] == case["id"]
-        if is_control != (state == "live"):
-            underivable("a live row is its own control, and no other row is")
+        is_control = state == "live"
         if case["family"] != case["subject"]:
             underivable("a row's family is not its subject")
-        if live_subjects.get(case["control"]) != case["subject"]:
-            underivable("a row's control is not a live row of the same subject")
-        if state != "live":
+        if case["control"] != LIVE_CONTROLS[case["subject"]]:
+            underivable("a row's control is not the live row of its subject")
+        if not is_control:
             delta.update(issuer=own["issuer"], target=own["target"], added_packet_count=1)
         if state == "expired":
             # The replacement keeps the capability of the common packet it replaces.
@@ -304,8 +317,6 @@ def derive_inspection_rows(specification):
         elif state == "hard-revoked":
             delta.update(packet=revocation_packet, created_at=times["R"],
                          reason=policy["hard_revocation_reason"])
-        elif state != "live":
-            underivable("unknown state at signature")
         outcome = LIVE_OUTCOME if is_control else REJECTED_OUTCOME
         if canonical_bytes([case[name] for name in OUTCOME_MEMBERS]) != canonical_bytes(outcome):
             underivable("a row's proposed outcome does not follow from its state")
@@ -349,6 +360,8 @@ class EvidenceValidator:
         for keyword, setting in schema.items():
             if keyword not in KEYWORD_SETTINGS:
                 raise SchemaFault(f"{location}: unsupported schema keyword")
+            if keyword == "$defs" and schema is not self.schemas["definitions"]:
+                raise SchemaFault(f"{location}: only the definitions schema may hold definitions")
             if KEYWORD_SETTINGS[keyword] not in (None, type(setting)):
                 raise SchemaFault(f"{location}: schema keyword has a setting of the wrong type")
         if "$ref" in schema:
@@ -435,7 +448,7 @@ class EvidenceValidator:
 
     def _join_inspection(self, inspection, specification):
         expected = derive_inspection_rows(specification)
-        if len(expected) != CASE_COUNT or canonical_bytes(inspection["cases"]) != canonical_bytes(expected):
+        if canonical_bytes(inspection["cases"]) != canonical_bytes(expected):
             raise EvidenceError("JOIN_INSPECTION_SPECIFICATION: rows differ from the specification")
 
     def _join_diagnostic(self, diagnostic, specification):
@@ -494,7 +507,10 @@ class EvidenceValidator:
             if entry["family"] != "public-source" or type(entry["content_utf8"]) is not str:
                 raise EvidenceError("source must be public UTF-8 text")
             register(entry["identity"], "public-source", entry["content_utf8"].encode("utf-8"))
-        def referenced_body(reference):
+        def referenced_body(reference, family):
+            """Return the body that a join reads; `references` has already checked the reference itself."""
+            if reference["family"] != family:
+                raise EvidenceError(f"reference names another family than {family}")
             return available[reference["identity"]]["record"]["body"]
 
         seen = set()
@@ -514,10 +530,10 @@ class EvidenceValidator:
                 check_time_equations(entry["record"]["body"])
             elif family == "inspection":
                 body = entry["record"]["body"]
-                self._join_inspection(body, referenced_body(body["specification"]))
+                self._join_inspection(body, referenced_body(body["specification"], "specification"))
             elif family == "diagnostic":
                 body = entry["record"]["body"]
-                self._join_diagnostic(body, referenced_body(body["specification"]))
+                self._join_diagnostic(body, referenced_body(body["specification"], "specification"))
                 for sample in body["samples"]:
                     data = sample["text"].encode("utf-8")
                     last_end = 0
@@ -534,8 +550,8 @@ class EvidenceValidator:
             elif family == "result":
                 # Both dependencies are already registered, so their own joins passed.
                 body = entry["record"]["body"]
-                self._join_result(body, referenced_body(body["specification"]),
-                                  referenced_body(body["inspection"]), referenced_body(body["diagnostic"]))
+                self._join_result(body, *(referenced_body(body[name], name)
+                                          for name in ("specification", "inspection", "diagnostic")))
             elif family == "provenance":
                 body = entry["record"]["body"]
                 if seen != {"specification", "inspection", "diagnostic", "result"}:
@@ -566,7 +582,7 @@ class EvidenceValidator:
                 if len(predecessors) != (0 if index == 0 else 1):
                     raise EvidenceError("lifecycle predecessor cardinality differs")
                 if predecessors:
-                    previous = referenced_body(predecessors[0])
+                    previous = referenced_body(predecessors[0], "lifecycle")
                     if previous["stage"] != STAGES[index - 1] or previous["subject"] != body["subject"]:
                         raise EvidenceError("lifecycle predecessor stage/subject differs")
                 key = (body["subject"]["identity"], stage)

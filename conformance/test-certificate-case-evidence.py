@@ -527,6 +527,10 @@ class SchemaSourceTests(unittest.TestCase):
                     "aliases"].update(items=unknown),
                  "provenance/body/entries/items/aliases/items: unsupported schema type"),
                 (definition(loop=unknown), "definitions/$defs/loop: unsupported schema type"),
+                (lambda schemas: schemas["result"].update({"$defs": {}}),
+                 "result: only the definitions schema may hold definitions"),
+                (definition(loop={"type": "string", "$defs": {}}),
+                 "definitions/$defs/loop: only the definitions schema may hold definitions"),
                 (definition(loop=loop), "definitions/$defs/loop: definition loop refers to itself"),
                 (definition(loop=other, other=loop), "definitions/$defs/loop: definition loop refers to itself"),
                 (definition(loop={"type": "array", "items": loop}),
@@ -543,6 +547,10 @@ class SchemaSourceTests(unittest.TestCase):
     def test_each_definition_is_walked_once(self):
         """Ten definitions that each name the next one twice must not double the work ten times."""
         _bundle, schemas = inert_sources()
+        with mock.patch.object(evidence.EvidenceValidator, "_check_schema", autospec=True,
+                               side_effect=evidence.EvidenceValidator._check_schema) as walk:
+            evidence.EvidenceValidator(schemas)
+        committed = walk.call_count
         for level in range(10):
             following = {"$ref": f"{self.ADDRESS}definitions/v1#/$defs/level-{level + 1}"}
             schemas["definitions"]["$defs"][f"level-{level}"] = {
@@ -551,7 +559,7 @@ class SchemaSourceTests(unittest.TestCase):
         with mock.patch.object(evidence.EvidenceValidator, "_check_schema", autospec=True,
                                side_effect=evidence.EvidenceValidator._check_schema) as walk:
             evidence.EvidenceValidator(schemas)
-        self.assertLess(walk.call_count, 500)
+        self.assertLess(walk.call_count, committed + 100)
 
     def test_a_value_has_the_type_that_its_schema_names(self):
         closed = {"type": "object", "additionalProperties": False}
@@ -802,10 +810,12 @@ class InspectionJoinTests(JoinTestCase):
                           ("2026-09-06T00:00:00Z", None)] * 2)
 
     def test_underivable_rows_give_their_reason(self):
-        control = "a live row is its own control, and no other row is"
+        cases = "the cases are not the six accepted ones in their order"
+        control = "a row's control is not the live row of its subject"
         for row, member, value, reason in (
-                (1, "state_at_signature", "unknown", "unknown state at signature"),
-                (1, "subject", "unknown", "unknown subject"),
+                (1, "id", "certificate-expired", cases),
+                (1, "state_at_signature", "unknown", cases),
+                (1, "subject", "unknown", cases),
                 (0, "control", "signing-subkey-live-control", control),
                 (1, "control", "certificate-expired-at-signature", control)):
             bundle, _schemas = inert_sources()
@@ -822,9 +832,13 @@ class InspectionJoinTests(JoinTestCase):
         The inspection rows' signer and delta stay, so for those the whole-bundle
         check would also fail on the older comparison of rows.
         """
-        signer = "the signer is not a signing subkey"
+        signer = "the signer is not the signing subkey"
+        primary = "primary_direct_key is not the accepted common packet"
+        subkey = "subkey_binding is not the accepted common packet"
+        embedded = "the embedded primary-key binding is not the required one"
+        cases = "the cases are not the six accepted ones in their order"
         outcome = "a row's proposed outcome does not follow from its state"
-        control = "a row's control is not a live row of the same subject"
+        control = "a row's control is not the live row of its subject"
         accepts = {"proposed_outcome": "verify", "proposed_exit": 0, "proposed_good": 1}
         rejects = {"proposed_outcome": "target-status-rejection", "proposed_exit": 1, "proposed_good": 0}
 
@@ -834,12 +848,33 @@ class InspectionJoinTests(JoinTestCase):
         def construction(group, **members):
             return lambda plan: plan["construction"][group].update(members)
 
+        def packet(group, **members):
+            return lambda plan: plan["construction"]["common_control_lifetimes"][group].update(members)
+
+        def embedded_binding(**members):
+            return lambda plan: plan["construction"]["common_control_lifetimes"]["subkey_binding"][
+                "embedded_primary_key_binding"].update(members)
+
         for name, change, reason in (
+                ("primary packet", packet("primary_direct_key", packet="SubkeyBinding"), primary),
+                ("primary issuer", packet("primary_direct_key", issuer="subkey"), primary),
+                ("primary target", packet("primary_direct_key", target="subkey"), primary),
+                ("primary may sign", packet("primary_direct_key", capability="sign"), primary),
+                ("subkey packet", packet("subkey_binding", packet="DirectKey"), subkey),
+                ("subkey issuer", packet("subkey_binding", issuer="subkey"), subkey),
+                ("subkey target", packet("subkey_binding", target="primary"), subkey),
+                ("subkey cannot sign", packet("subkey_binding", capability="certify"), subkey),
+                ("embedded binding not required", embedded_binding(required=False), embedded),
+                ("embedded binding required as a number", embedded_binding(required=1), embedded),
+                ("embedded issuer", embedded_binding(issuer="primary"), embedded),
+                ("embedded target", embedded_binding(target="subkey"), embedded),
+                ("live under the expired name", rows(
+                    1, state_at_signature="live", control="certificate-expired-at-signature", **accepts), cases),
+                ("expired under the revoked name", rows(2, state_at_signature="expired"), cases),
+                ("order", lambda plan: plan["cases"].reverse(), cases),
                 ("soft reason", construction("status_policy", hard_revocation_reason="KeyRetired"),
                  "the hard revocation reason is not KeyCompromised"),
                 ("primary signs", construction("signature_form", signer_role="primary"), signer),
-                ("subkey cannot sign", lambda plan: plan["construction"]["common_control_lifetimes"][
-                    "subkey_binding"].update(capability="certify"), signer),
                 ("expired verifies", rows(1, **accepts), outcome),
                 ("revoked verifies", rows(5, **accepts), outcome),
                 ("live is rejected", rows(0, **rejects), outcome),
@@ -854,7 +889,7 @@ class InspectionJoinTests(JoinTestCase):
                 ("control that is not live", rows(1, control="certificate-hard-revoked-at-signature"), control),
                 ("family", rows(4, family="certificate"), "a row's family is not its subject"),
                 ("repeated row", lambda plan: plan["cases"].__setitem__(2, copy.deepcopy(plan["cases"][1])),
-                 "a case id is repeated")):
+                 cases)):
             bundle, schemas = inert_sources()
             specification = body(bundle, "specification")
             change(specification)
@@ -901,6 +936,43 @@ class InspectionJoinTests(JoinTestCase):
             body(bundle, family)[member].pop()
             allow_changed_constants(bundle, schemas, family, member)
         self.assert_rejects(bundle, schemas)
+
+
+class ReferenceFamilyTests(unittest.TestCase):
+    """Loosen the schema's reference families; the checker itself still requires the right one."""
+
+    def assert_refused(self, bundle, schemas, family):
+        rehash(bundle)
+        with self.assertRaises(evidence.EvidenceError) as caught:
+            evidence.EvidenceValidator(schemas).validate_bundle(bundle)
+        self.assertEqual(str(caught.exception), f"reference names another family than {family}")
+
+    def test_a_result_cannot_exchange_its_inspection_and_diagnostic(self):
+        bundle, schemas = inert_sources()
+        for values in (body(bundle, "result"), body_schema(schemas, "result")):
+            values["inspection"], values["diagnostic"] = values["diagnostic"], values["inspection"]
+        self.assert_refused(bundle, schemas, "inspection")
+
+    def test_each_join_names_the_family_that_it_reads(self):
+        source = {"identity": "fixtures/signing/message.bin", "family": "public-source", "bytes": 0, "sha256": ""}
+        for record, member in (("inspection", "specification"), ("diagnostic", "specification"),
+                               ("result", "specification"), ("result", "diagnostic")):
+            bundle, schemas = inert_sources()
+            body(bundle, record)[member] = dict(source)
+            rehash(bundle)
+            allow_changed_constants(bundle, schemas, record, member)
+            with self.subTest(record=record, member=member):
+                self.assert_refused(bundle, schemas, member)
+
+    def test_a_lifecycle_predecessor_is_a_lifecycle_record(self):
+        bundle, schemas = inert_sources()
+        later = copy.deepcopy(bundle["records"][-1])
+        later["identity"] = "review"
+        later["record"]["body"].update(stage="review", predecessors=[
+            {"identity": "specification", "family": "specification", "bytes": 0, "sha256": ""}])
+        bundle["records"].append(later)
+        body_schema(schemas, "lifecycle")["predecessors"]["items"] = body_schema(schemas, "result")["specification"]
+        self.assert_refused(bundle, schemas, "lifecycle")
 
 
 class DiagnosticJoinTests(JoinTestCase):

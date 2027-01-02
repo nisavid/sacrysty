@@ -194,22 +194,26 @@ first, as a repeated singleton record family. The join checks it all the same.
 
 The joins read the specification in the shape that its schema's constant fixes.
 The checker also holds these rules itself, so that changing that constant and
-every record together cannot turn an accepted decision around:
+every record together cannot undo them:
 
-- There are six rows, no `id` is repeated, and `family` equals `subject`.
-- A `live` row is its own `control`. Any other row's `control` is a live row of
-  the same `subject`.
+- The six rows have the accepted `id`, `subject`, and `state_at_signature`, in
+  the [profile](../profiles/certificate-case-evidence-v1.md)'s order, and
+  `family` equals `subject`.
+- Every row's `control` is the `live` row of the same `subject`.
 - A `live` row proposes `verify`, exit 0, and 1 good signature. Any other row
   proposes `target-status-rejection`, exit 1, and 0 good signatures. Each row
   has a total and a threshold of 1.
-- `signer_role` is `subkey`, and the subkey binding's `capability` is `sign`.
+- `signer_role` is `subkey`.
+- The primary issues both common packets: a DirectKey on itself with the
+  `capability` `certify`, and a SubkeyBinding on the subkey with `sign`. The
+  embedded primary-key binding is required, issued by the subkey on the primary.
 - `hard_revocation_reason` is `KeyCompromised`, `re_legitimation` is false, and
-  the embedded primary-key binding is required.
+  `independent_other_subject_meaning` is `independent-metadata-only`.
 
-It also refuses an unknown `subject` or `state_at_signature`, and an
-`independent_other_subject_meaning` other than `independent-metadata-only`. The
-constant alone fixes the remaining values, for example the algorithms and the
-signature's kind, data mode, and hash. The checker does not judge those.
+Before a join or the lifecycle check reads a referenced record, the checker
+itself also requires the family that it expects there. The constant alone fixes
+the remaining values, for example the algorithms and the signature's kind, data
+mode, and hash. The checker does not judge those.
 
 Each inspection row holds `case_id`, `family`, `subject`, `control`,
 `state_at_signature`, `independent_other_subject`, `actual_signer_role`,
@@ -237,10 +241,13 @@ one status packet in `delta`. That packet stands where RFC 9580, section 10.1,
 places a signature on its target: a DirectKey or KeyRevocation after the primary
 key and before the subkey, and a SubkeyBinding or SubkeyRevocation after the
 subkey. It is never appended after the subkey's signatures when its target is
-the primary. The builder's review must take its exact place among the
-signatures on the same key from the standard. This position, and the absence of
-any Signature Expiration Time, are requirements on the builder that no record
-field carries yet, so the checker cannot hold them. No packet bytes or
+the primary. Among the signatures on the same key, this plan chooses the exact
+place, so that two builders produce the same order: a revocation stands directly
+after the key that it revokes, before that key's other signatures, and an expiry
+packet stands directly after the common packet that it replaces. The builder's
+review must check both places against the standard. The positions, and the
+absence of any Signature Expiration Time, are requirements on the builder that
+no record field carries yet, so the checker cannot hold them. No packet bytes or
 fingerprints exist in these records.
 
 Diagnostic examples contain authored text, counts, and ordered disjoint
@@ -302,6 +309,9 @@ status and that line. Every other outcome prints no success line:
 | 1 | The bundle was judged and rejected. | `invalid inert record: ` |
 | 2 | The command line was wrong; Python's argument parser prints its own usage message. | `usage: ` |
 | 3 | The bundle was not judged, for example because a file cannot be read, or a schema is damaged or over a limit. | `checker fault: ` |
+
+Exit 1 means a rejection only together with its line: Python also exits 1 when
+it fails outside the checker's own error handling.
 
 For exits 1 and 3, the reason follows in printable ASCII, cut to 200 characters.
 The text for exit 2 is Python's own: it can quote the command line unescaped and

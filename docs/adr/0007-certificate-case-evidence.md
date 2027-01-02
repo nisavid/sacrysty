@@ -78,9 +78,11 @@ between records: it derives the complete inspection rows, the diagnostic
 projection, and the result rows from the specification, and rejects with
 `JOIN_INSPECTION_SPECIFICATION`, `JOIN_DIAGNOSTIC_SPECIFICATION`, or
 `JOIN_RESULT_SPECIFICATION`. It does this because constants in separate schemas
-can agree today without anything that keeps them equal. It also holds the
-accepted decisions on controls, outcomes, signer, and hard revocation itself, so
-that changing every constant together cannot turn one around. Inspection rows carry
+can agree today without anything that keeps them equal. It also holds the six
+cases, their controls and outcomes, the signer, the common packets, and the hard
+revocation itself, so that changing every constant together cannot change those.
+The [contract](../../contracts/certificate-case-evidence-v1.md#typed-references-and-bundle-joins)
+lists these rules and names what the constant alone fixes. Inspection rows carry
 `family`, `subject`, and `control`, and each `delta` carries `capability`, so
 that an expiry update visibly keeps the capability of the packet it replaces.
 

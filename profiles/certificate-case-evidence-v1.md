@@ -71,6 +71,8 @@ a verifier. They leave open whether it:
 - judges eligibility at S rather than at T, since no status changes between the
   two;
 - checks the status packet's own signature;
+- selects among a key's self-signatures by creation time rather than by packet
+  order, since the expiry packet is both the newer and the later one;
 - counts a key's expiry from the key's creation rather than the packet's, since
   S is a day after E;
 - rejects for the status at all, or only because a packet was added. No control
