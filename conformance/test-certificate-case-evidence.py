@@ -506,6 +506,8 @@ class SchemaSourceTests(unittest.TestCase):
                 ({**closed, "properties": []}, setting),
                 ({"type": "string", "pattern": 1}, setting),
                 ({"type": "integer", "minimum": True}, setting),
+                ({"type": "integer", "maximum": "1"}, setting),
+                ({"type": "array", "items": {}, "minItems": "1"}, setting),
                 ({"type": "array", "items": {}, "maxItems": "1"}, setting)):
             with self.subTest(schema=schema):
                 self.assert_fault(schema, reason)
@@ -526,13 +528,30 @@ class SchemaSourceTests(unittest.TestCase):
                  "provenance/body/entries/items/aliases/items: unsupported schema type"),
                 (definition(loop=unknown), "definitions/$defs/loop: unsupported schema type"),
                 (definition(loop=loop), "definitions/$defs/loop: definition loop refers to itself"),
-                (definition(loop=other, other=loop), "definitions/$defs/loop: definition loop refers to itself")):
+                (definition(loop=other, other=loop), "definitions/$defs/loop: definition loop refers to itself"),
+                (definition(loop={"type": "array", "items": loop}),
+                 "definitions/$defs/loop/items: definition loop refers to itself"),
+                (definition(loop={"type": "object", "additionalProperties": False, "properties": {"x": loop}}),
+                 "definitions/$defs/loop/x: definition loop refers to itself")):
             _bundle, schemas = inert_sources()
             change(schemas)
             with self.subTest(reason=reason):
                 with self.assertRaises(evidence.SchemaFault) as caught:
                     evidence.EvidenceValidator(schemas)
                 self.assertEqual(str(caught.exception), reason)
+
+    def test_each_definition_is_walked_once(self):
+        """Ten definitions that each name the next one twice must not double the work ten times."""
+        _bundle, schemas = inert_sources()
+        for level in range(10):
+            following = {"$ref": f"{self.ADDRESS}definitions/v1#/$defs/level-{level + 1}"}
+            schemas["definitions"]["$defs"][f"level-{level}"] = {
+                "type": "object", "additionalProperties": False, "properties": {"x": following, "y": following}}
+        schemas["definitions"]["$defs"]["level-10"] = {"type": "string"}
+        with mock.patch.object(evidence.EvidenceValidator, "_check_schema", autospec=True,
+                               side_effect=evidence.EvidenceValidator._check_schema) as walk:
+            evidence.EvidenceValidator(schemas)
+        self.assertLess(walk.call_count, 500)
 
     def test_a_value_has_the_type_that_its_schema_names(self):
         closed = {"type": "object", "additionalProperties": False}

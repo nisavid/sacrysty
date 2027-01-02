@@ -332,6 +332,7 @@ class EvidenceValidator:
         if set(schemas) != {"definitions", *FAMILIES}:
             raise SchemaFault("exactly the seven local schemas are required")
         self.schemas = schemas
+        self._walked = set()  # definitions already accepted, so that each is walked once
         for family, schema in schemas.items():
             self._check_schema(schema, family)
             if schema.get("$id") != SCHEMA_BASE + family + "/v1":
@@ -360,7 +361,9 @@ class EvidenceValidator:
             definition = self.schemas["definitions"].get("$defs", {}).get(name)
             if definition is None:
                 raise SchemaFault(f"{location}: unknown definition {name}")
-            self._check_schema(definition, location, (*references, name))
+            if name not in self._walked:
+                self._check_schema(definition, location, (*references, name))
+                self._walked.add(name)
             return
         kind = schema.get("type")
         if any(KEYWORD_TYPES.get(keyword, kind) != kind for keyword in schema):
@@ -374,11 +377,11 @@ class EvidenceValidator:
             if any(name not in list(properties) for name in schema.get("required", [])):
                 raise SchemaFault(f"{location}: required member is not a property")
             for name, member in properties.items():
-                self._check_schema(member, f"{location}/{name}")
+                self._check_schema(member, f"{location}/{name}", references)
         elif kind == "array":
             if "items" not in schema:
                 raise SchemaFault(f"{location}: array schema must describe its items")
-            self._check_schema(schema["items"], location + "/items")
+            self._check_schema(schema["items"], location + "/items", references)
         elif "pattern" in schema:
             try:
                 re.compile(schema["pattern"])
@@ -591,8 +594,8 @@ def _report(prefix, reason):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, add_help=False)
-    parser.add_argument("bundle", type=Path, help="authored inert bundle JSON; no crypto input")
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("bundle", type=Path)
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parent.parent
     try:
