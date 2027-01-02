@@ -42,7 +42,9 @@ COMMON_PACKETS = {
     "primary_direct_key": {"packet": "DirectKey", "issuer": "primary", "target": "primary", "capability": "certify"},
     "subkey_binding": {"packet": "SubkeyBinding", "issuer": "primary", "target": "subkey", "capability": "sign"},
 }
-EMBEDDED_BINDING = {"required": True, "issuer": "subkey", "target": "primary"}
+EMBEDDED_BINDING = {"required": True, "issuer": "subkey", "target": "primary",
+                    "observation": "required-not-observed"}
+REFERENCE_MEMBERS = {"identity", "family", "bytes", "sha256"}
 # What the accepted rule expects of a signature made in each state.
 OUTCOME_MEMBERS = ("proposed_outcome", "proposed_exit", "proposed_good", "proposed_total", "threshold")
 LIVE_OUTCOME = ["verify", 0, 1, 1, 1]
@@ -485,21 +487,17 @@ class EvidenceValidator:
             available[identity] = dict(family=family, bytes=len(data),
                                        sha256=hashlib.sha256(data).hexdigest(), record=record, data=data)
 
-        def references(value):
-            if type(value) is dict:
-                if set(value) == {"identity", "family", "bytes", "sha256"}:
-                    target = available.get(value["identity"])
-                    if target is None:
-                        raise EvidenceError("reference is not backward to an available artifact")
-                    for field in ("family", "bytes", "sha256"):
-                        if value[field] != target[field]:
-                            raise EvidenceError(f"reference {field} differs from frozen body")
-                else:
-                    for item in value.values():
-                        references(item)
-            elif type(value) is list:
-                for item in value:
-                    references(item)
+        def resolve(reference):
+            """Check a reference where it is read, whatever shape the schema gives it."""
+            if type(reference) is not dict or set(reference) != REFERENCE_MEMBERS:
+                raise EvidenceError("reference has wrong members")
+            target = available.get(reference["identity"])
+            if target is None:
+                raise EvidenceError("reference is not backward to an available artifact")
+            for field in ("family", "bytes", "sha256"):
+                if reference[field] != target[field]:
+                    raise EvidenceError(f"reference {field} differs from frozen body")
+            return target
 
         for entry in bundle["sources"]:
             if type(entry) is not dict or set(entry) != {"identity", "family", "content_utf8"}:
@@ -508,10 +506,11 @@ class EvidenceValidator:
                 raise EvidenceError("source must be public UTF-8 text")
             register(entry["identity"], "public-source", entry["content_utf8"].encode("utf-8"))
         def referenced_body(reference, family):
-            """Return the body that a join reads; `references` has already checked the reference itself."""
-            if reference["family"] != family:
+            """Return the body of the record that a reference names."""
+            target = resolve(reference)
+            if target["family"] != family:
                 raise EvidenceError(f"reference names another family than {family}")
-            return available[reference["identity"]]["record"]["body"]
+            return target["record"]["body"]
 
         seen = set()
         lifecycle_stages = set()
@@ -519,7 +518,6 @@ class EvidenceValidator:
             if type(entry) is not dict or set(entry) != {"identity", "record"}:
                 raise EvidenceError("record wrapper has wrong members")
             family = self.validate_document(entry["record"])
-            references(entry["record"]["body"])
             if family == "specification":
                 payload = entry["record"]["body"]["payload"]
                 source = available.get(payload["path"])
@@ -560,6 +558,7 @@ class EvidenceValidator:
                 names, aliases = set(), set()
                 for item in body["entries"]:
                     reference = item["artifact"]
+                    resolve(reference)
                     identity = reference["identity"]
                     expected_class = "public-source" if reference["family"] == "public-source" else EVIDENCE_CLASS
                     if item["classification"] != expected_class:
@@ -577,6 +576,7 @@ class EvidenceValidator:
             elif family == "lifecycle":
                 body = entry["record"]["body"]
                 stage = body["stage"]
+                referenced_body(body["subject"], "specification")
                 index = STAGES.index(stage)
                 predecessors = body["predecessors"]
                 if len(predecessors) != (0 if index == 0 else 1):

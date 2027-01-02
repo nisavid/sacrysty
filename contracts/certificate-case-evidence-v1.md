@@ -44,7 +44,8 @@ The proposed checker implements the used closed JSON Schema 2020-12 subset:
 `const`, `enum`, object/array/string/integer `type`, `properties`, `required`,
 `additionalProperties: false`, `items`, `minItems`, `maxItems`, `minimum`,
 `maximum`, `pattern`, and the fixed local `$ref` form below. `$schema` and
-`$id` identify the source dialect/family; `$defs` contains local definitions.
+`$id` identify the source dialect/family; `$defs` contains local definitions, and
+only the definitions schema may have it, at its root.
 No remote resolution, arbitrary file reference, format validator, or
 general-purpose JSON Schema conformance is claimed. Cross-record equations
 below are additional candidate constraints enforced by the checker.
@@ -206,12 +207,15 @@ every record together cannot undo them:
 - `signer_role` is `subkey`.
 - The primary issues both common packets: a DirectKey on itself with the
   `capability` `certify`, and a SubkeyBinding on the subkey with `sign`. The
-  embedded primary-key binding is required, issued by the subkey on the primary.
+  embedded primary-key binding is required, issued by the subkey on the primary,
+  and its `observation` is `required-not-observed`.
 - `hard_revocation_reason` is `KeyCompromised`, `re_legitimation` is false, and
   `independent_other_subject_meaning` is `independent-metadata-only`.
 
 Before a join or the lifecycle check reads a referenced record, the checker
-itself also requires the family that it expects there. The constant alone fixes
+itself also requires a complete reference, as described above, to a record of
+the family that it expects there. It requires a complete reference in each
+provenance entry too. The constant alone fixes
 the remaining values, for example the algorithms and the signature's kind, data
 mode, and hash. The checker does not judge those.
 

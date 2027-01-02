@@ -868,6 +868,7 @@ class InspectionJoinTests(JoinTestCase):
                 ("embedded binding required as a number", embedded_binding(required=1), embedded),
                 ("embedded issuer", embedded_binding(issuer="primary"), embedded),
                 ("embedded target", embedded_binding(target="subkey"), embedded),
+                ("embedded binding observed", embedded_binding(observation="observed"), embedded),
                 ("live under the expired name", rows(
                     1, state_at_signature="live", control="certificate-expired-at-signature", **accepts), cases),
                 ("expired under the revoked name", rows(2, state_at_signature="expired"), cases),
@@ -963,6 +964,45 @@ class ReferenceFamilyTests(unittest.TestCase):
             allow_changed_constants(bundle, schemas, record, member)
             with self.subTest(record=record, member=member):
                 self.assert_refused(bundle, schemas, member)
+
+    def test_a_join_reads_only_a_complete_reference(self):
+        """The schema is loosened along with the reference, so only the join can refuse it."""
+        for record, member in (("inspection", "specification"), ("diagnostic", "specification"),
+                               ("result", "specification"), ("result", "inspection"), ("result", "diagnostic")):
+            for missing in ("identity", "family", "bytes", "sha256"):
+                bundle, schemas = inert_sources()
+                del body(bundle, record)[member][missing]
+                rehash(bundle)
+                allow_changed_constants(bundle, schemas, record, member)
+                with self.subTest(record=record, member=member, missing=missing):
+                    with self.assertRaises(evidence.EvidenceError) as caught:
+                        evidence.EvidenceValidator(schemas).validate_bundle(bundle)
+                    self.assertEqual(str(caught.exception), "reference has wrong members")
+
+    def test_provenance_and_lifecycle_read_only_complete_references(self):
+        def artifact(bundle, schemas):
+            entries = body_schema(schemas, "provenance")["entries"]["items"]["properties"]
+            return body(bundle, "provenance")["entries"][1], entries, "artifact"
+
+        def subject(bundle, schemas):
+            return bundle["records"][-1]["record"]["body"], body_schema(schemas, "lifecycle"), "subject"
+
+        for place in (artifact, subject):
+            bundle, schemas = inert_sources()
+            holder, members, name = place(bundle, schemas)
+            reference = holder[name]
+            del reference["sha256"]
+            members[name] = {}
+            with self.subTest(place=name):
+                with self.assertRaises(evidence.EvidenceError) as caught:
+                    evidence.EvidenceValidator(schemas).validate_bundle(bundle)
+                self.assertEqual(str(caught.exception), "reference has wrong members")
+
+    def test_a_lifecycle_subject_is_the_specification(self):
+        bundle, schemas = inert_sources()
+        bundle["records"][-1]["record"]["body"]["subject"] = copy.deepcopy(body(bundle, "result")["inspection"])
+        body_schema(schemas, "lifecycle")["subject"] = {}
+        self.assert_refused(bundle, schemas, "specification")
 
     def test_a_lifecycle_predecessor_is_a_lifecycle_record(self):
         bundle, schemas = inert_sources()
