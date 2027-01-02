@@ -590,8 +590,8 @@ test_ambient_storage_cannot_hide_other_source() {
   local empty="$scratch_directory/ambient-storage-empty" variable checkout location reason output result
   clone_checkout "$source_root" "$clean"
   clone_checkout "$source_root" "$moved"
-  git -C "$moved" -c user.name=Disposable -c user.email=disposable@example.invalid -c commit.gpgsign=false \
-    commit --quiet --allow-empty --message 'Disposable other commit.'
+  git -C "$moved" -c user.name=Disposable -c user.email=disposable@example.invalid -c commit.gpgSign=false \
+    -c core.hooksPath=/dev/null commit --quiet --allow-empty --message 'Disposable other commit.'
   clone_checkout "$source_root" "$empty"
   rm -rf -- "${empty:?}/.git/objects/pack"
   # Git versions that don't know a variable ignore it, and the refusal is the same.
@@ -606,7 +606,7 @@ test_ambient_storage_cannot_hide_other_source() {
       return 1
     fi
     grep -F "$reason" "$output" >/dev/null
-    [[ ! -e $result ]]
+    [[ ! -e $result ]] || return 1
   done
 }
 
