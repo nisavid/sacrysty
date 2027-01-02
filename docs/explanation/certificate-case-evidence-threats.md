@@ -63,11 +63,11 @@ one lifecycle predecessor; they bound integers, and the checker confines spans
 to their text. They set no maximum for file size, string length, nesting,
 sources, records, provenance entries, roles, aliases, or spans.
 
-Six limits now cover those: 1048576 bundle bytes, 262144 bytes for each
-schema, 262144 bytes for each string token as spelled, 262144 UTF-8 bytes for
-each decoded string, depth 32, and 64 members or items in each container. The
+Six limits now cover those: the bundle's size, each schema's size, each string
+token as spelled, each decoded string, nesting depth, and the members or items
+of each container. The
 [contract](../../contracts/certificate-case-evidence-v1.md#direct-check-limits)
-owns their definitions.
+owns their values and definitions.
 
 The bounded read holds at most one byte over the file limit. The raw scan then
 rejects over-limit strings, nesting, and containers before decoding and
@@ -99,15 +99,12 @@ are retained boundaries, not newly accepted risks or suppressions.
 
 ## Review and invocation prerequisites
 
-All nine requirements in ADR 0007 remain blocking. Final owning
+The blocking review requirements in ADR 0007 remain open. Final owning
 security/crypto/method/schema review and normative maintainer approval must
 cover the same candidate and relevant evidence dependencies as the ordinary
 implementation review. No new provider setup, probe, transfer, replay, or
 cleanup is authorized by this draft.
 
-Using `capturing-agent-procedures`, later consumers load the accepted plan,
-answers, facts/errata, source inventory, current reviews, actual authority,
-and maintained process/genesis sources before dependent operations. The
-implementation packet must not depend on its own later review. An inert
+The implementation packet must not depend on its own later review. An inert
 source-check receipt cannot stand in for build, construction, observation,
 cleanup, genesis, qualification, or admission evidence.

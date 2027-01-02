@@ -10,6 +10,8 @@ import re
 import sys
 
 BASE = "io.nisavid.sacrysty.certificate-case-"
+# The checker compares addresses that start here; it never fetches one.
+SCHEMA_BASE = "https://sacrysty.nisavid.io/schemas/certificate-case-"
 FAMILIES = ("specification", "inspection", "diagnostic", "result", "provenance", "lifecycle")
 EVIDENCE_CLASS = "inert-source-proposal"
 STAGES = ("implementation-packet", "review", "acceptance", "consumption", "authority",
@@ -26,6 +28,10 @@ MAX_CONTAINER_ITEMS = 64
 
 CASE_COUNT = 6
 EXPIRY_SECONDS = {"E": 345600, "L": 1641600}
+# Each of these schema keywords takes effect only beside its own type.
+KEYWORD_TYPES = {"properties": "object", "required": "object", "additionalProperties": "object",
+                 "items": "array", "minItems": "array", "maxItems": "array",
+                 "pattern": "string", "minimum": "integer", "maximum": "integer"}
 
 
 class EvidenceError(ValueError):
@@ -169,13 +175,12 @@ def load_schemas(directory):
 
 def _instant(value):
     """Parse the one accepted spelling of a whole-second UTC instant."""
-    spelling = "%Y-%m-%dT%H:%M:%SZ"
-    try:
-        instant = datetime.strptime(value, spelling)
-        if instant.strftime(spelling) == value:
-            return instant
-    except (TypeError, ValueError):
-        pass
+    spelling = "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"
+    if type(value) is str and re.fullmatch(spelling, value):
+        try:
+            return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:  # no such date or time of day
+            pass
     raise EvidenceError("specification time is not a whole-second UTC instant")
 
 
@@ -187,7 +192,7 @@ def check_time_equations(specification):
     construction = specification["construction"]
     signature = construction["signature_form"]
     verifier = specification["verifier"]
-    date = at["T"].strftime("%Y%m%d")
+    date = times["T"][:10].replace("-", "")
     equations = [
         ("C < U < E", at["C"] < at["U"] < at["E"]),
         ("E = R", at["E"] == at["R"]),
@@ -253,6 +258,9 @@ def derive_inspection_rows(specification):
         delta = dict(packet="none", issuer="none", target="none", created_at=None,
                      expires_at=None, capability=None, reason=None, added_packet_count=0)
         state = case["state_at_signature"]
+        is_control = case["control"] == case["id"]
+        if is_control != (state == "live"):
+            underivable("a live row is its own control, and no other row is")
         if state != "live":
             delta.update(issuer=own["issuer"], target=own["target"], added_packet_count=1)
         if state == "expired":
@@ -275,8 +283,7 @@ def derive_inspection_rows(specification):
             "embedded_primary_key_binding": binding["observation"],
             "delta": delta,
             "common_inputs": ["payload", "signature", "common-packets"],
-            "isolation": ("control" if case["control"] == case["id"]
-                          else "equal-common-bytes-plus-one-status-packet"),
+            "isolation": "control" if is_control else "equal-common-bytes-plus-one-status-packet",
         })
     return rows
 
@@ -289,19 +296,19 @@ class EvidenceValidator:
             raise EvidenceError("exactly the seven local schemas are required")
         self.schemas = schemas
         for family, schema in schemas.items():
-            if schema.get("$id") != BASE + family + "/v1":
+            if schema.get("$id") != SCHEMA_BASE + family + "/v1":
                 raise EvidenceError("schema identity differs from versioned family")
             if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
                 raise EvidenceError("schema dialect differs")
+        if schemas["lifecycle"]["properties"]["body"]["properties"]["stage"]["enum"] != list(STAGES):
+            raise EvidenceError("lifecycle schema stages differ from the checker's order")
 
     def _check(self, value, schema, location):
-        supported = {"$id", "$schema", "$defs", "$ref", "const", "enum", "type",
-                     "properties", "required", "additionalProperties", "items",
-                     "minItems", "maxItems", "uniqueItems", "minimum", "maximum", "pattern"}
+        supported = {"$id", "$schema", "$defs", "$ref", "const", "enum", "type", *KEYWORD_TYPES}
         if set(schema) - supported:
             raise EvidenceError(f"{location}: unsupported schema keyword")
         if "$ref" in schema:
-            prefix = "definitions-v1.schema.json#/$defs/"
+            prefix = SCHEMA_BASE + "definitions/v1#/$defs/"
             reference = schema["$ref"]
             if set(schema) != {"$ref"} or not reference.startswith(prefix):
                 raise EvidenceError(f"{location}: only closed local definition references are supported")
@@ -310,11 +317,13 @@ class EvidenceValidator:
             if definition is None:
                 raise EvidenceError(f"{location}: unknown definition {name}")
             return self._check(value, definition, location)
+        kind = schema.get("type")
+        if any(KEYWORD_TYPES.get(keyword, kind) != kind for keyword in schema):
+            raise EvidenceError(f"{location}: schema keyword does not apply to its type")
         if "const" in schema and canonical_bytes(value) != canonical_bytes(schema["const"]):
             raise EvidenceError(f"{location}: fixed contract value differs")
         if "enum" in schema and not any(canonical_bytes(value) == canonical_bytes(v) for v in schema["enum"]):
             raise EvidenceError(f"{location}: value outside closed domain")
-        kind = schema.get("type")
         types = {"object": dict, "array": list, "string": str, "integer": int}
         if kind is not None and (kind not in types or type(value) is not types[kind]):
             raise EvidenceError(f"{location}: expected {kind}")
@@ -331,8 +340,6 @@ class EvidenceValidator:
         elif kind == "array":
             if len(value) < schema.get("minItems", 0) or len(value) > schema.get("maxItems", len(value)):
                 raise EvidenceError(f"{location}: array length outside domain")
-            if schema.get("uniqueItems") and len({canonical_bytes(v) for v in value}) != len(value):
-                raise EvidenceError(f"{location}: repeated item")
             for index, item in enumerate(value):
                 self._check(item, schema["items"], f"{location}/{index}")
         elif kind == "string" and "pattern" in schema:
@@ -515,9 +522,10 @@ def main(argv=None):
     try:
         count = check_bundle(args.bundle, root / "conformance/certificate-case-builder/schemas")
     except (EvidenceError, OSError, UnicodeError, RecursionError) as error:
-        print(f"invalid inert record: {error}", file=sys.stderr)
+        # The reason can quote the input, so escape and shorten it for the terminal.
+        print(f"invalid inert record: {ascii(str(error))[1:-1][:200]}", file=sys.stderr)
         return 1
-    print(json.dumps({"evidence_class": "source-only", "inert_documents": count,
+    print(json.dumps({"evidence_class": EVIDENCE_CLASS, "inert_documents": count,
                       "cryptographic_observation": False}, sort_keys=True))
     return 0
 

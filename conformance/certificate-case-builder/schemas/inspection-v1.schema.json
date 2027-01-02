@@ -11,7 +11,7 @@
       "type": "object",
       "properties": {
         "specification": {
-          "$ref": "definitions-v1.schema.json#/$defs/specification-reference"
+          "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/specification-reference"
         },
         "cases": {
           "const": [
@@ -192,5 +192,5 @@
   ],
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "io.nisavid.sacrysty.certificate-case-inspection/v1"
+  "$id": "https://sacrysty.nisavid.io/schemas/certificate-case-inspection/v1"
 }

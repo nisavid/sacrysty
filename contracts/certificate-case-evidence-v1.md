@@ -3,8 +3,9 @@
 This source candidate supplies six versioned inert record grammars and a
 standard-library validator for review. It does not define accepted OpenPGP
 wire behavior, admit the reserved fixture, or accept an implementation. The
-owning work is [Establish Sacrysty's immutable public genesis](https://github.com/nisavid/sacrysty/issues/3)
-with the signing-profile decision in [issue 13](https://github.com/nisavid/sacrysty/issues/13).
+owning work is [Complete the certificate-case construction source and review](https://github.com/nisavid/sacrysty/issues/40),
+which returns to [Establish Sacrysty's immutable public genesis](https://github.com/nisavid/sacrysty/issues/3).
+The signing-profile decision is in [Extract the reusable signing and verification profile](https://github.com/nisavid/sacrysty/issues/13).
 ADR 0007, technical/threat review, compatibility review, and explicit final
 normative maintainer approval remain pending. The broader source outcome is
 incomplete: no builder, complete lock, constructed material, or observed
@@ -24,6 +25,12 @@ Schema sources live in `conformance/certificate-case-builder/schemas/`:
 | Inert lifecycle | `lifecycle-v1.schema.json` | `io.nisavid.sacrysty.certificate-case-lifecycle/v1` |
 
 `definitions-v1.schema.json` owns shared identity/reference definitions.
+Each schema's `$id` is
+`https://sacrysty.nisavid.io/schemas/certificate-case-FAMILY/v1`, where `FAMILY`
+is `definitions` or one of the six record families. This proposal publishes
+nothing at those addresses; a standard validator resolves them when all seven
+files are given to it.
+
 Every record has exactly `schema`, `evidence_class`, and `body`.
 `evidence_class` is `inert-source-proposal`. Unknown members, versions, and
 measured-evidence markers are rejected. The body fields and fixed values are
@@ -33,11 +40,11 @@ public-record envelope and signing-result v1 are untouched.
 
 The proposed checker implements the used closed JSON Schema 2020-12 subset:
 `const`, `enum`, object/array/string/integer `type`, `properties`, `required`,
-`additionalProperties: false`, `items`, `minItems`, `maxItems`, `uniqueItems`,
-`minimum`, `maximum`, `pattern`, and the fixed local `$ref` form below.
-`$schema` and `$id` identify the source dialect/family; `$defs` contains local
-definitions. No remote resolution, arbitrary file reference, format validator,
-or general-purpose JSON Schema conformance is claimed. Cross-record equations
+`additionalProperties: false`, `items`, `minItems`, `maxItems`, `minimum`,
+`maximum`, `pattern`, and the fixed local `$ref` form below. `$schema` and
+`$id` identify the source dialect/family; `$defs` contains local definitions.
+No remote resolution, arbitrary file reference, format validator, or
+general-purpose JSON Schema conformance is claimed. Cross-record equations
 below are additional candidate constraints enforced by the checker.
 
 ## Construction fields and time equations
@@ -52,7 +59,8 @@ holds `standard`, `primary_algorithm`, `subkey_algorithm`, `created_at`,
 | `common_control_lifetimes.primary_direct_key` and `.subkey_binding` | `packet`, `issuer`, `target`, `created_at`, `expires_at`, `duration_seconds_from_C`, `capability`; `subkey_binding` also has `embedded_primary_key_binding` with `required`, `issuer`, `target`, `observation` |
 | `status_policy` | `hard_revocation_reason`, `re_legitimation`, `status_material`, `independent_other_subject_meaning` |
 
-Each value appears once, in its group. The `observation` value
+No flat member repeats a grouped one. The equations below tie together a time
+or duration that appears in more than one member. The `observation` value
 `required-not-observed` means that a later inspection must establish the
 subkey-issued cross-signature; this source has not observed one.
 
@@ -130,10 +138,12 @@ tests, threat, and compatibility reviews.
 
 A reference has exactly `identity`, `family`, `bytes`, and lowercase-hex
 `sha256`. Its target family is constrained at each schema member. Identities
-are relative ASCII names; absolute paths and dot segments are excluded. The
-only schema reference form is
-`definitions-v1.schema.json#/$defs/NAME`. Schema references are local data,
-never a request to fetch a URL or execute a module.
+are relative ASCII names; absolute paths and dot segments are excluded.
+
+The only schema reference form is the definitions schema's `$id` followed by
+`#/$defs/NAME`. The checker resolves it in memory, against the definitions file
+it has already read. A schema reference is never a request to fetch a URL or
+execute a module.
 
 The fixture bundle has exactly `schema`, `evidence_class`, `sources`, and
 `records`, with schema `io.nisavid.sacrysty.certificate-case-inert-bundle/v1`.
@@ -162,17 +172,32 @@ Each join failure starts with a stable identifier:
 | `JOIN_DIAGNOSTIC_SPECIFICATION` | the samples' order, count, `case_id`, `good`, `total`, or `threshold` differs from the specification's cases |
 | `JOIN_RESULT_SPECIFICATION` | the result rows are not exactly the specification's cases, or the result, inspection, and diagnostic records name different specifications |
 
+In a bundle, the last condition cannot arise: a second specification is refused
+first, as a repeated singleton record family. The join checks it all the same.
+
+The joins read the specification in the shape that its schema's constant fixes.
+That constant alone fixes, for example, the algorithms, the signature's kind,
+data mode, and hash, and the proposed outcomes. The checker does not judge
+those values; the joins only require the result and diagnostic records to
+repeat the outcomes they carry. Of the specification's own rows, the checker
+refuses only a count other than six, an unknown `subject` or
+`state_at_signature`, and a row whose `control` and `state_at_signature`
+disagree about whether it is a control.
+
 Each inspection row holds `case_id`, `family`, `subject`, `control`,
 `state_at_signature`, `independent_other_subject`, `actual_signer_role`,
-`embedded_primary_key_binding`, `delta`, `common_inputs`, and `isolation`.
-The inspection schema fixes the row shape; its constants are not a second
-authority for the derived values. A `delta` holds `packet`, `issuer`,
-`target`, `created_at`, `expires_at`, `capability`, `reason`, and
-`added_packet_count`. An expiry delta's `capability` is that of the common
-packet it replaces: `certify` for DirectKey and `sign` for SubkeyBinding. It
-is null for controls and revocations. `independent_other_subject: live` means
-only that the other subject's own metadata follows its common C-through-L
-status; a disqualified certificate can still make its subkey unusable.
+`embedded_primary_key_binding`, `delta`, `common_inputs`, and `isolation`. The
+inspection schema fixes the six rows as one constant. That constant is no
+second authority: the join derives every row from the specification and rejects
+a difference. A `delta` holds `packet`, `issuer`, `target`, `created_at`,
+`expires_at`, `capability`, `reason`, and `added_packet_count`. An expiry
+delta's `capability` is that of the common packet it replaces: `certify` for
+DirectKey and `sign` for SubkeyBinding. It is null for controls and
+revocations. A replacement SubkeyBinding also carries the required embedded
+primary-key binding, which `embedded_primary_key_binding` states for every row.
+`independent_other_subject: live` means only that the other subject's own
+metadata follows its common C-through-L status; a disqualified certificate can
+still make its subkey unusable.
 
 For a later producer, a negative case and its control have the same payload,
 detached-signature, and common-packet bytes. The negative certificate's
@@ -190,9 +215,8 @@ all earlier artifacts. Artifact references, classification, distinct roles,
 and distinct alias names are checked. Public text remains public-source;
 record examples remain inert-source-proposal. Aliases are annotations, not
 additional reference targets; they cannot reuse an existing or later wrapper
-identity. Private inventory bodies are excluded. This fixture provenance is
-an inert example, not the complete implementation inventory; the separately
-frozen candidate inventory must cover every source and consumed procedure.
+identity. No private material is included. This fixture provenance is an inert
+example, not an inventory of the implementation.
 
 ## Inert lifecycle ordering
 
@@ -214,7 +238,7 @@ node; tests build later inert nodes in memory.
 
 ## Source checks and remaining work
 
-The approved seams are `load_record(bytes)`, `canonical_bytes(value)`,
+The proposed seams are `load_record(bytes)`, `canonical_bytes(value)`,
 `EvidenceValidator.validate_document(record)`, and
 `EvidenceValidator.validate_bundle(bundle)` in
 `conformance/check-certificate-case-evidence.py`. Document validation checks
@@ -229,19 +253,21 @@ python -B conformance/test-certificate-case-evidence.py
 python -B conformance/check-certificate-case-evidence.py fixtures/certificate-case-evidence/inert-bundle-v1.json
 ```
 
-Inspect complete source/imports, argv, inert inputs, effects, and source
-identities before running under the actual finite check grant. These commands
-read local schema and authored text/JSON; the tests also write inert JSON to
-a temporary directory and delete it. They perform no build, crypto,
-subprocess, network, key access, material generation, or process-cleanup
-scenario.
-Do not substitute a whole conformance/synthetic runner or unrestricted test
-discovery. Passing these checks establishes this proposed source layer only.
+A rejection prints one line to standard error, `invalid inert record: ` and the
+reason in printable ASCII, cut to 200 characters, and exits 1.
 
-All nine blocker consumers remain in ADR 0007. Exact schema/source semantics,
-builder/lock implementation, packet cryptographic joins, observed tool closure
-and invocation pipeline, actual process/failure retention, genesis binding,
-full provenance/consumer joins, independent reviews, and normative approval
-are incomplete. Changes renew affected checks and review. Keep source and
-check receipts tied to the exact candidate revision; do not claim an accepted
-immutable implementation before its separate gate.
+Read the complete source and its imports before running these commands. They
+read local schema and authored text/JSON; the tests also write inert JSON to a
+temporary directory and delete it. They perform no build, crypto, subprocess,
+network, key access, material generation, or process-cleanup scenario. Do not
+substitute a whole conformance/synthetic runner or unrestricted test discovery.
+Passing these checks establishes this proposed source layer only.
+
+ADR 0007 lists the blocking review requirements; all remain open. Exact
+schema/source semantics, builder/lock implementation, packet cryptographic
+joins, observed tool closure and invocation pipeline, actual process/failure
+retention, genesis binding, full provenance/consumer joins, independent
+reviews, and normative approval are incomplete. Changes renew affected checks
+and review. Keep source and check receipts tied to the exact candidate
+revision; do not claim an accepted immutable implementation before its separate
+gate.

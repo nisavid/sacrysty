@@ -14,9 +14,11 @@ source-only check seam. Negative tests mutate inert data in memory or in
 temporary JSON files; they do not construct hostile OpenPGP material or run
 process/cleanup scenarios.
 
-The checker refuses a bundle above 1048576 bytes, or one that exceeds its
-string, nesting, or container limits. Those limits cover authored source only;
-they are not limits on a later verifier process.
+The checker refuses a bundle that exceeds its size, string, nesting, or
+container limits; the
+[contract](../../contracts/certificate-case-evidence-v1.md#direct-check-limits)
+states them. Those limits cover authored source only; they are not limits on a
+later verifier process.
 
 Keep the existing signing payload and umbrella reservation unchanged.
 All six proposed exits and target-status diagnoses require later actual

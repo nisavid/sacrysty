@@ -11,13 +11,13 @@
       "type": "object",
       "properties": {
         "specification": {
-          "$ref": "definitions-v1.schema.json#/$defs/specification-reference"
+          "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/specification-reference"
         },
         "inspection": {
-          "$ref": "definitions-v1.schema.json#/$defs/inspection-reference"
+          "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/inspection-reference"
         },
         "diagnostic": {
-          "$ref": "definitions-v1.schema.json#/$defs/diagnostic-reference"
+          "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/diagnostic-reference"
         },
         "cases": {
           "const": [
@@ -116,5 +116,5 @@
   ],
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "io.nisavid.sacrysty.certificate-case-result/v1"
+  "$id": "https://sacrysty.nisavid.io/schemas/certificate-case-result/v1"
 }

@@ -2,7 +2,8 @@
 
 - **Status:** proposed; schema, security, cryptographic, and method review and
   explicit normative maintainer approval remain pending
-- **Owning issue:** [Establish Sacrysty's immutable public genesis](https://github.com/nisavid/sacrysty/issues/3)
+- **Owning issue:** [Complete the certificate-case construction source and review](https://github.com/nisavid/sacrysty/issues/40),
+  which returns to [Establish Sacrysty's immutable public genesis](https://github.com/nisavid/sacrysty/issues/3)
 - **Scope:** inert evidence records and source validation; no constructed
   certificate, signature, tool observation, or accepted implementation
 
@@ -55,55 +56,18 @@ the signature must be live and inside the accepted creation-time window.
 Later certificate expiry alone does not disqualify a signature made while
 eligible. This candidate does not add verification-time key eligibility.
 
-The ordered proposed observations are:
-
-| Case | Control | Proposed exit; good/total/threshold |
-| --- | --- | --- |
-| `certificate-live-control` | itself | 0; 1/1/1 |
-| `certificate-expired-at-signature` | `certificate-live-control` | 1; 0/1/1 |
-| `certificate-hard-revoked-at-signature` | `certificate-live-control` | 1; 0/1/1 |
-| `signing-subkey-live-control` | itself | 0; 1/1/1 |
-| `signing-subkey-expired-at-signature` | `signing-subkey-live-control` | 1; 0/1/1 |
-| `signing-subkey-hard-revoked-at-signature` | `signing-subkey-live-control` | 1; 0/1/1 |
-
-Each later observation receives one complete public certificate carrying its
-applicable status material. The target is disqualified at signature time;
-the other subject's independent metadata remains eligible. A disqualified
-certificate can still make its subkey unusable. Counts are telemetry, not a
-diagnosis of rejection.
-
-The payload is `fixtures/signing/message.bin` at revision
-`6157b9171539ddfa7d181b9bc13d539346f9e23d`: 46 bytes, SHA-256
-`9b8c59996b1e0f73e21a021ec440532c83e651eba8c71ec3ba4578fea292e5ee`.
-Whole-second UTC instants are C=`2026-09-01T00:00:00Z`,
-U=`2026-09-01T00:00:01Z`, E=R=`2026-09-05T00:00:00Z`,
-S=`2026-09-06T00:00:00Z`, T=`2026-09-10T00:00:00Z`, and
-L=`2026-09-20T00:00:00Z`. Expiry durations from C are 345600 and
-1641600 seconds. The signature has no expiry. Both window flags are omitted:
-there is no lower bound and the upper bound is exact T. A date-only
-`--not-after` would widen that upper bound to 23:59:59Z and is excluded.
-
-The planned families use an Ed25519 certification-only primary and signing-only
-subkey created at C, no user ID, live bindings through L, valid embedded
-primary-key binding, SHA-512 signatures, and one detached binary signature at
-S. Certificate expiry adds a primary-issued direct-key update at U ending at
-E; subkey expiry adds a primary-issued subkey-binding update at U ending at E
-with signing capability and embedded binding retained. Hard revocation adds a
-primary-issued KeyRevocation or SubkeyRevocation at R with KeyCompromised.
-Each negative adds exactly its prescribed top-level packet to its control;
-common packets, payload, and detached signature remain byte-identical within
-that family. No packet bytes or cryptographic validity are established here.
+The specification schema fixes the six ordered cases, the payload, the times,
+and the key and signature construction; the
+[profile](../../profiles/certificate-case-evidence-v1.md) sets them out.
 
 ## Construction shape and join ownership
 
 The specification record is the only source for the six cases and the
 construction. Its `construction` object groups the signature in
 `signature_form`, the two common packets in `common_control_lifetimes`, and
-the revocation rules in `status_policy`. These groups replace the earlier flat
-members for signature time, expiry and hash, key capabilities, embedded
-binding, status material, and revocation, so each value has one place. The
-checker derives the time plan from the specification and rejects a plan whose
-parts merely agree with each other.
+the revocation rules in `status_policy`. The checker checks the order of the
+specification's times, the two durations, and every repeated time. The
+specification schema's constant fixes the dates themselves.
 
 Each schema owns the shape of its own record. The bundle check owns agreement
 between records: it derives the complete inspection rows, the diagnostic
@@ -113,22 +77,23 @@ projection, and the result rows from the specification, and rejects with
 `control`, and each `delta` adds `capability`, so that an expiry update
 visibly keeps the capability of the packet it replaces.
 
-Comparing constants in separate schemas was rejected: they can agree today
-without anything that keeps them equal.
+Constants in separate schemas can agree today without anything that keeps them
+equal.
 
 ## Direct-check limits
 
-The maintainer selected six limits for this checker's own JSON inputs: 1048576
-bundle bytes; 262144 bytes for each schema; 262144 bytes for each string token
-as spelled, without its quotes, and 262144 UTF-8 bytes for each decoded
-string; nesting depth 32; and 64 members or items in each container. The
+The maintainer
+[selected](https://github.com/nisavid/sacrysty/issues/40#issuecomment-8293485981)
+six limits for this checker's own JSON inputs: 1048576 bundle bytes; 262144
+bytes for each schema; 262144 bytes for each string token as spelled, without
+its quotes, and 262144 UTF-8 bytes for each decoded string; nesting depth 32;
+and 64 members or items in each container. The
 [contract](../../contracts/certificate-case-evidence-v1.md#direct-check-limits)
 names the constants, identifiers, and enforcement order.
 
 Selecting the limits accepts no schema, checker, or other source. They leave
 the maintained process limits unchanged and add no file-count or aggregate-tree
-limit. Leaving the inputs unbounded was rejected because the checker takes an
-arbitrary path. Narrower byte limits were considered and not selected.
+limit. The checker takes an arbitrary path, so its inputs need a bound.
 
 An authored input above a limit fails even if a schema would allow it. The
 newly bounded inputs are this unaccepted certificate-case v1 proposal only, so
@@ -143,26 +108,22 @@ builder or lock. A later source proposal must settle those choices using the
 [pinned Sequoia builder source](https://gitlab.com/sequoia-pgp/sequoia/-/blob/1c9458c45b802bc21f6c7cb357128d6e3d4f49ec/openpgp/src/cert/builder.rs)
 and the owning review. Root Cargo files remain outside this allocation.
 
-The owner authorized source preparation and seven finite check families:
-repository file policy; syntax/data parsing; schema records; canonical bytes,
-provenance, and inventory equality; lifecycle and static source joins;
-six-row/packet-metadata equations; and inert diagnostic/count/range/projection
-rules. Each executable check needs complete source/import inspection and a
-record of exact arguments, inputs, effects, source identities, outputs, and
-exit status. Whole conformance/synthetic runners are excluded. This document
-does not report that any check ran.
+The two source-only commands in the contract are the only checks this candidate
+defines. It adds nothing to the whole conformance run, and this record does not
+report that any check ran.
 
 Builds, dependency fetching or lock generation, material generation, signing,
 sqv verification, six-case/process/cleanup execution, genesis, admission,
-qualification, settings, and publication remain held. Shared indexes,
-registries, cases manifest, and conformance entrypoint require coordinator
-integration. The reserved `revoked-or-expired-certificate` umbrella row retains
-no expected/evidence fields, and `support_commitment` remains `none`.
+qualification, settings, and publication remain held. Entries in the shared
+indexes and registries, the cases manifest, and the conformance entrypoint are
+left to a later integration change. The reserved
+`revoked-or-expired-certificate` umbrella row retains no expected/evidence
+fields, and `support_commitment` remains `none`.
 
 ## Blocking review requirements
 
-All nine findings remain open. Source tests may supply review inputs; they do
-not clear these requirements or accept their semantics.
+All nine requirements remain open. Source tests may supply review inputs; they
+do not clear these requirements or accept their semantics.
 
 | Requirement | Required consumer and remaining evidence |
 | --- | --- |
@@ -178,11 +139,11 @@ not clear these requirements or accept their semantics.
 
 ## Completion and consumer invocation
 
-Use `capturing-agent-procedures` before dependent work to load the accepted v5
-plan and actual acceptance, all eight answers, facts and errata, source grant,
-candidate inventory and revision/tree, exact current reviews, and maintained
-process/genesis procedure sources. Record their identities and invocation
-conditions. No new shared method is installed by this candidate.
+Before any dependent work, read the inputs this candidate rests on, at the
+revisions named in `conformance/certificate-case-builder/source-inputs.json`,
+together with this record, the contract, and the current reviews of the exact
+candidate revision. Record which revision of each was used. A changed input
+renews the affected review. This candidate installs no shared procedure.
 
 The implementation packet precedes its review and acceptance; later
 consumption, authority, execution delivery, genesis completion, evidence

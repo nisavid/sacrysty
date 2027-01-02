@@ -218,5 +218,5 @@
   ],
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "io.nisavid.sacrysty.certificate-case-specification/v1"
+  "$id": "https://sacrysty.nisavid.io/schemas/certificate-case-specification/v1"
 }

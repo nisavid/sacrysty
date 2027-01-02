@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Explicit inert-data tests at the approved record-validator boundary."""
+"""Explicit inert-data tests at the proposed record-validator boundary."""
 
 import contextlib
 import copy
+from datetime import datetime
 import hashlib
 import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import unittest
@@ -74,10 +76,8 @@ def identifier(error):
 
 class RecordTests(unittest.TestCase):
     def bundle_and_validator(self):
-        root = MODULE_PATH.parent.parent
-        bundle = evidence.load_record((root / "fixtures/certificate-case-evidence/inert-bundle-v1.json").read_bytes())
-        validator = evidence.EvidenceValidator(evidence.load_schemas(root / "conformance/certificate-case-builder/schemas"))
-        return bundle, validator
+        bundle, schemas = inert_sources()
+        return bundle, evidence.EvidenceValidator(schemas)
 
     def test_duplicate_members_are_rejected_before_validation(self):
         with self.assertRaises(evidence.EvidenceError):
@@ -146,10 +146,16 @@ class RecordTests(unittest.TestCase):
             validator.validate_bundle(bundle)
 
     def test_wire_parser_rejects_ambiguous_numbers_and_unicode(self):
-        for raw in (b'{"x":NaN}', b'{"x":Infinity}', b'{"x":1.0}',
-                    b'{"x":9007199254740992}', b'{"x":"\\ud800"}', b'\xff',
-                    b'{"nested":{"x":1,"x":2}}', b'{"x":1} trailing'):
-            with self.subTest(raw=raw), self.assertRaises(evidence.EvidenceError):
+        for raw, reason in (
+                (b'{"x":NaN}', "non-integer JSON number: NaN$"),
+                (b'{"x":Infinity}', "non-integer JSON number: Infinity$"),
+                (b'{"x":1.0}', r"non-integer JSON number: 1\.0$"),
+                (b'{"x":9007199254740992}', "JSON integer outside exact safe domain$"),
+                (b'{"x":"\\ud800"}', "unpaired surrogate in JSON string$"),
+                (b'{"nested":{"x":1,"x":2}}', "duplicate member: x$"),
+                (b'{"x":1} trailing', "Extra data"),
+                (b'\xff', "'utf-8' codec can't decode byte 0xff")):
+            with self.subTest(raw=raw), self.assertRaisesRegex(evidence.EvidenceError, "^" + reason):
                 evidence.load_record(raw)
 
     def test_canonical_bytes_round_trip_valid_unicode_without_normalization(self):
@@ -222,9 +228,26 @@ class RecordTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(evidence.EvidenceError):
                 validator.validate_document(record)
 
-    def test_reference_digest_and_family_and_forward_targets_are_rejected(self):
-        for field, value in (("sha256", "0" * 64), ("family", "inspection"),
-                             ("identity", "result"), ("identity", "inspection"),
+    def test_reference_fields_must_equal_their_earlier_target(self):
+        """Only a provenance artifact may name any family, so only there can family differ."""
+        for family, field, value, reason in (
+                ("inspection", "sha256", "0" * 64, "reference sha256 differs from frozen body"),
+                ("inspection", "bytes", 1, "reference bytes differs from frozen body"),
+                ("provenance", "family", "inspection", "reference family differs from frozen body"),
+                ("inspection", "identity", "inspection", "reference is not backward to an available artifact"),
+                ("inspection", "identity", "result", "reference is not backward to an available artifact")):
+            bundle, validator = self.bundle_and_validator()
+            source = body(bundle, family)
+            reference = source["entries"][1]["artifact"] if family == "provenance" else source["specification"]
+            self.assertEqual(reference["identity"], "specification")
+            reference[field] = value
+            with self.subTest(field=field, value=value):
+                with self.assertRaises(evidence.EvidenceError) as caught:
+                    validator.validate_bundle(bundle)
+                self.assertEqual(str(caught.exception), reason)
+
+    def test_reference_grammar_is_closed(self):
+        for field, value in (("family", "inspection"),
                              ("identity", "../private"), ("sha256", "A" * 64),
                              ("sha256", "0" * 64 + "\n"), ("bytes", True)):
             bundle, validator = self.bundle_and_validator()
@@ -232,24 +255,32 @@ class RecordTests(unittest.TestCase):
             with self.subTest(field=field, value=value), self.assertRaises(evidence.EvidenceError):
                 validator.validate_bundle(bundle)
 
-    def test_diagnostic_ranges_and_counts_are_joined_to_the_fixed_order(self):
-        for action in ("reversed", "overlap", "wrong-count", "duplicate-case", "negative", "empty"):
+    def test_diagnostic_spans_are_ordered_disjoint_utf8_byte_ranges(self):
+        """The text is a, a two-byte character, b, c: five bytes, with no boundary at 2."""
+        outside = "diagnostic span is not ordered, disjoint and within UTF-8 bytes"
+        splits = "diagnostic span splits UTF-8"
+        for name, spans, reason in (
+                ("adjacent", [(0, 1), (1, 3)], None),
+                ("to the end", [(3, 5)], None),
+                ("overlap", [(0, 3), (1, 4)], outside),
+                ("wrong order", [(3, 4), (0, 1)], outside),
+                ("empty", [(3, 3)], outside),
+                ("past the end", [(3, 6)], outside),
+                ("split start", [(2, 3)], splits),
+                ("split end", [(0, 2)], splits),
+                ("negative start", [(-1, 1)], "diagnostic/body/samples/0/spans/0/start: integer outside domain")):
             bundle, validator = self.bundle_and_validator()
-            body = bundle["records"][2]["record"]["body"]
-            if action == "reversed":
-                body["samples"].reverse()
-            elif action == "overlap":
-                body["samples"][0]["spans"].append({"start": 3, "end": 7, "label": "inert-marker"})
-            elif action == "wrong-count":
-                body["samples"][0]["good"] = 0
-            elif action == "duplicate-case":
-                body["samples"][1]["case_id"] = body["samples"][0]["case_id"]
-            elif action == "negative":
-                body["samples"][0]["spans"][0]["start"] = -1
-            else:
-                body["samples"][0]["spans"][0]["end"] = 0
-            with self.subTest(action=action), self.assertRaises(evidence.EvidenceError):
-                validator.validate_bundle(bundle)
+            sample = body(bundle, "diagnostic")["samples"][0]
+            sample["text"] = "a\u00e9bc"
+            sample["spans"] = [{"start": start, "end": end, "label": "inert-marker"} for start, end in spans]
+            rehash(bundle)
+            with self.subTest(span=name):
+                if reason is None:
+                    self.assertEqual(validator.validate_bundle(bundle), 6)
+                    continue
+                with self.assertRaises(evidence.EvidenceError) as caught:
+                    validator.validate_bundle(bundle)
+                self.assertEqual(str(caught.exception), reason)
 
     def test_provenance_rejects_omissions_duplicates_and_colliding_aliases(self):
         for action in ("omission", "duplicate", "role", "alias"):
@@ -302,8 +333,76 @@ class RecordTests(unittest.TestCase):
 
     def test_oversized_integer_has_a_record_error_without_a_python_conversion_error(self):
         raw = b'{"integer":' + b'1' * 5000 + b'}'
-        with self.assertRaises(evidence.EvidenceError):
+        with mock.patch.object(evidence, "int", create=True) as convert, \
+                self.assertRaisesRegex(evidence.EvidenceError, "^JSON integer outside exact safe domain$"):
             evidence.load_record(raw)
+        convert.assert_not_called()
+
+
+class SchemaSourceTests(unittest.TestCase):
+    """The seven schema files, and the closed schema subset that the checker enforces."""
+
+    ADDRESS = "https://sacrysty.nisavid.io/schemas/certificate-case-"
+
+    def assert_refuses(self, value, schema, reason):
+        _bundle, schemas = inert_sources()
+        with self.assertRaises(evidence.EvidenceError) as caught:
+            evidence.EvidenceValidator(schemas)._check(value, schema, "here")
+        self.assertEqual(str(caught.exception), "here: " + reason)
+
+    def test_each_schema_has_its_exact_address(self):
+        _bundle, schemas = inert_sources()
+        self.assertEqual({family: schema["$id"] for family, schema in schemas.items()},
+                         {family: f"{self.ADDRESS}{family}/v1" for family in
+                          ("definitions", "specification", "inspection", "diagnostic",
+                           "result", "provenance", "lifecycle")})
+
+    def test_only_the_definitions_address_is_a_reference(self):
+        _bundle, schemas = inert_sources()
+        accepted = self.ADDRESS + "definitions/v1#/$defs/identity"
+        evidence.EvidenceValidator(schemas)._check("name", {"$ref": accepted}, "here")
+        for schema in ({"$ref": "definitions-v1.schema.json#/$defs/identity"},
+                       {"$ref": "#/$defs/identity"},
+                       {"$ref": accepted.replace("sacrysty.nisavid.io", "schemas.example")},
+                       {"$ref": "file:///schemas/certificate-case-definitions/v1#/$defs/identity"},
+                       {"$ref": accepted, "type": "string"}):
+            with self.subTest(schema=schema):
+                self.assert_refuses("name", schema, "only closed local definition references are supported")
+
+    def test_every_definition_is_used_and_identity_is_spelled_once(self):
+        _bundle, schemas = inert_sources()
+        definitions = schemas["definitions"]["$defs"]
+        used = set(re.findall(r'"\$ref": "[^"]*#/\$defs/([^"]+)"', json.dumps(schemas)))
+        self.assertEqual(used, set(definitions))
+        text = (SCHEMAS / "definitions-v1.schema.json").read_text(encoding="utf-8")
+        self.assertEqual(text.count(json.dumps(definitions["identity"]["pattern"])), 1)
+
+    def test_a_keyword_that_its_type_does_not_enforce_is_refused(self):
+        values = {"object": {}, "array": [], "string": "a", "integer": 1}
+        for kind, other, keywords in (
+                ("object", "string", {"properties": {}, "required": [], "additionalProperties": False}),
+                ("array", "object", {"items": {"type": "string"}, "minItems": 0, "maxItems": 1}),
+                ("string", "integer", {"pattern": "a"}),
+                ("integer", "string", {"minimum": 0, "maximum": 1})):
+            for keyword, setting in keywords.items():
+                with self.subTest(keyword=keyword):
+                    reason = "schema keyword does not apply to its type"
+                    self.assert_refuses(values[kind], {keyword: setting}, reason)
+                    self.assert_refuses(values[other], {"type": other, keyword: setting}, reason)
+
+    def test_unique_items_is_outside_the_subset(self):
+        self.assert_refuses([1], {"type": "array", "items": {"type": "integer"}, "uniqueItems": True},
+                            "unsupported schema keyword")
+
+    def test_lifecycle_stages_equal_the_order_of_the_checker(self):
+        for name, change in (("added", lambda stages: stages.append("later")),
+                             ("reordered", lambda stages: stages.reverse())):
+            _bundle, schemas = inert_sources()
+            change(body_schema(schemas, "lifecycle")["stage"]["enum"])
+            with self.subTest(change=name):
+                with self.assertRaises(evidence.EvidenceError) as caught:
+                    evidence.EvidenceValidator(schemas)
+                self.assertEqual(str(caught.exception), "lifecycle schema stages differ from the checker's order")
 
 
 class TimeEquationTests(unittest.TestCase):
@@ -379,6 +478,18 @@ class TimeEquationTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaisesRegex(evidence.EvidenceError, "whole-second UTC"):
                 evidence.EvidenceValidator(schemas).validate_bundle(bundle)
 
+    def test_an_instant_is_read_alike_on_every_python_version(self):
+        self.assertEqual(evidence._instant("0999-12-14T00:00:00Z"), datetime(999, 12, 14))
+        for value in ("\uff12026-09-01T00:00:00Z", "2026-09-01T00:00:00Z\n",
+                      "0000-09-01T00:00:00Z", "2026-09-01T00:00:60Z"):
+            with self.subTest(value=value), self.assertRaisesRegex(evidence.EvidenceError, "whole-second UTC"):
+                evidence._instant(value)
+
+    def test_a_plan_before_the_year_1000_satisfies_the_equations(self):
+        bundle, _schemas = inert_sources()
+        plan = json.dumps(body(bundle, "specification"))
+        evidence.check_time_equations(json.loads(plan.replace("2026-09", "0999-09").replace("202609", "099909")))
+
 
 class JoinTestCase(unittest.TestCase):
     def assert_only_join_rejects(self, join, expected, bundle, schemas):
@@ -431,6 +542,7 @@ class InspectionJoinTests(JoinTestCase):
             ("common inputs", certificate, ("common_inputs",), ["payload", "signature"]),
             ("isolation", 0, ("isolation",), "equal-common-bytes-plus-one-status-packet"),
             ("added packet count", certificate, ("delta", "added_packet_count"), 2),
+            ("fourth row", 3, ("independent_other_subject",), "revoked"),
         ]
         for name, row, path, value in changes:
             bundle, schemas = inert_sources()
@@ -456,7 +568,13 @@ class InspectionJoinTests(JoinTestCase):
     def test_specification_changes_reach_the_derived_rows(self):
         for path, value in (
                 (("signature_form", "signer_role"), "primary"),
+                (("common_control_lifetimes", "primary_direct_key", "packet"), "SubkeyBinding"),
+                (("common_control_lifetimes", "primary_direct_key", "issuer"), "subkey"),
+                (("common_control_lifetimes", "primary_direct_key", "target"), "subkey"),
                 (("common_control_lifetimes", "primary_direct_key", "capability"), "sign"),
+                (("common_control_lifetimes", "subkey_binding", "packet"), "DirectKey"),
+                (("common_control_lifetimes", "subkey_binding", "issuer"), "subkey"),
+                (("common_control_lifetimes", "subkey_binding", "target"), "primary"),
                 (("common_control_lifetimes", "subkey_binding", "capability"), "certify"),
                 (("common_control_lifetimes", "subkey_binding", "embedded_primary_key_binding", "observation"),
                  "absent"),
@@ -481,6 +599,38 @@ class InspectionJoinTests(JoinTestCase):
                 allow_changed_constants(bundle, schemas, family, "cases")
             with self.subTest(member=member):
                 self.assert_rejects(bundle, schemas)
+
+    def test_derived_times_follow_the_specification(self):
+        """Move every time by one day and call the derivation directly."""
+        bundle, _schemas = inert_sources()
+        plan = re.sub(r"2026-09-(\d\d)T", lambda found: f"2026-09-{int(found[1]) + 1:02}T",
+                      json.dumps(body(bundle, "specification")))
+        rows = evidence.derive_inspection_rows(json.loads(plan))
+        self.assertEqual([(row["delta"]["created_at"], row["delta"]["expires_at"]) for row in rows],
+                         [(None, None), ("2026-09-02T00:00:01Z", "2026-09-06T00:00:00Z"),
+                          ("2026-09-06T00:00:00Z", None)] * 2)
+
+    def test_underivable_rows_give_their_reason(self):
+        control = "a live row is its own control, and no other row is"
+        for row, member, value, reason in (
+                (1, "state_at_signature", "unknown", "unknown state at signature"),
+                (1, "subject", "unknown", "unknown subject"),
+                (0, "control", "signing-subkey-live-control", control),
+                (1, "control", "certificate-expired-at-signature", control)):
+            bundle, _schemas = inert_sources()
+            specification = body(bundle, "specification")
+            specification["cases"][row][member] = value
+            with self.subTest(row=row, member=member):
+                with self.assertRaises(evidence.EvidenceError) as caught:
+                    evidence.derive_inspection_rows(specification)
+                self.assertEqual(str(caught.exception), "JOIN_INSPECTION_SPECIFICATION: " + reason)
+
+    def test_a_common_status_that_starts_at_S_covers_S(self):
+        bundle, _schemas = inert_sources()
+        specification = body(bundle, "specification")
+        for control in specification["construction"]["common_control_lifetimes"].values():
+            control["created_at"] = specification["times"]["S"]
+        self.assertEqual(len(evidence.derive_inspection_rows(specification)), 6)
 
     def test_other_subject_is_live_only_while_its_common_status_covers_S(self):
         """Call the derivation directly: the time equations reject such a bundle first."""
@@ -552,6 +702,7 @@ class ResultJoinTests(JoinTestCase):
                                        ("control", "signing-subkey-live-control"),
                                        ("proposed_outcome", "verify"), ("proposed_exit", 0),
                                        ("proposed_good", 1), ("proposed_total", 2), ("threshold", 2))]
+        changes.append(("last row", lambda rows: rows[-1].update(threshold=2)))
         changes.append(("order", lambda rows: rows.reverse()))
         for name, change in changes:
             bundle, schemas = inert_sources()
@@ -668,6 +819,15 @@ class WholePipelineLimitTests(PipelineTestCase):
                 (copies / name).write_bytes(raw.ljust(262145))
                 self.assert_limit(INPUT, FIXTURE.read_bytes(), copies)
 
+    def test_schema_files_pass_the_scan_and_the_strict_loader(self):
+        name = "result-v1.schema.json"
+        shutil.copytree(SCHEMAS, self.directory / "schemas")
+        repeated = (SCHEMAS / name).read_bytes().replace(b"{", b'{"type": "object",', 1)
+        for raw, reason in ((b"[" * 33 + b"\xff", "LIMIT_DEPTH: "), (repeated, "duplicate member: type")):
+            (self.directory / "schemas" / name).write_bytes(raw)
+            with self.subTest(reason=reason):
+                self.assertTrue(self.rejection(FIXTURE.read_bytes(), self.directory / "schemas").startswith(reason))
+
     def test_string_at_both_ceilings_reaches_structural_validation(self):
         self.assertIn("public payload identity differs", self.rejection(self.with_token(b"x" * 262144)))
 
@@ -687,7 +847,11 @@ class WholePipelineLimitTests(PipelineTestCase):
                 ("escaped string value", STRING, self.with_token(ESCAPED_OVER_LIMIT) + b"\xff"),
                 ("escaped diagnostic text", STRING, self.with_token(ESCAPED_OVER_LIMIT, "text") + b"\xff"),
                 ("depth", DEPTH, b"[" * 33 + b"\xff"),
-                ("items", ITEMS, b"[" + b"0," * 64 + b"0]\xff")):
+                ("object depth", DEPTH, b'{"k":' * 33 + b"\xff"),
+                ("depth after an escaped backslash", DEPTH, b'["\\\\",' + b"[" * 32 + b"\xff"),
+                ("items", ITEMS, b"[" + b"0," * 64 + b"0]\xff"),
+                ("members", ITEMS, b"{" + b",".join(b'"k%d":0' % index for index in range(65)) + b"}\xff"),
+                ("items after an escaped quote", ITEMS, b'["\\""' + b",0" * 64 + b"]\xff")):
             with self.subTest(limit=name):
                 self.assert_limit(expected, raw)
 
@@ -745,12 +909,40 @@ class WholePipelineLimitTests(PipelineTestCase):
             with self.subTest(input=name):
                 self.assertNotIn("LIMIT_", self.rejection(raw))
 
-    def test_command_reports_the_limit_identifier(self):
-        path = self.directory / "deep.json"
-        path.write_bytes(b"[" * 33)
-        with contextlib.redirect_stderr(io.StringIO()) as stderr:
-            self.assertEqual(evidence.main([str(path)]), 1)
-        self.assertTrue(stderr.getvalue().startswith("invalid inert record: LIMIT_DEPTH"))
+
+class CommandTests(PipelineTestCase):
+    def run_command(self, name, raw):
+        path = self.directory / name
+        path.write_bytes(raw)
+        with contextlib.redirect_stdout(io.StringIO()) as stdout, \
+                contextlib.redirect_stderr(io.StringIO()) as stderr:
+            status = evidence.main([str(path)])
+        return status, stdout.getvalue(), stderr.getvalue()
+
+    def test_success_prints_one_record_and_reads_the_repository_schemas(self):
+        """Unusable schema files lie beside the bundle, where nothing may read them."""
+        for folder in (self.directory, self.directory / "conformance/certificate-case-builder/schemas"):
+            folder.mkdir(parents=True, exist_ok=True)
+            for path in SCHEMAS.glob("*.json"):
+                (folder / path.name).write_bytes(b"[]")
+        self.assertEqual(
+            self.run_command("bundle.json", FIXTURE.read_bytes()),
+            (0, '{"cryptographic_observation": false, "evidence_class": "inert-source-proposal",'
+                ' "inert_documents": 6}\n', ""))
+
+    def test_rejection_is_one_short_line_of_printable_ascii(self):
+        key = b'"\\u001b[2J\\r\\n\xc3\xa9"'
+        for name, raw, reason in (
+                ("depth.json", b"[" * 33, "LIMIT_DEPTH: "),
+                ("key.json", b"{" + key + b":0," + key + b":0}", "duplicate member: \\x1b[2J\\r\\n\\xe9"),
+                ("number.json", b"1." + b"1" * 300000, "non-integer JSON number: 1.1"),
+                ("name\x1b[2J.json", b" " * 1048577, "LIMIT_INPUT_BYTES: name\\x1b[2J.json")):
+            with self.subTest(input=name):
+                status, stdout, stderr = self.run_command(name, raw)
+                self.assertEqual((status, stdout), (1, ""))
+                self.assertTrue(stderr.startswith("invalid inert record: " + reason), stderr[:300])
+                self.assertLessEqual(len(stderr), len("invalid inert record: ") + 200 + 1)
+                self.assertRegex(stderr, r"\A[ -~]+\n\Z")
 
 
 class DecodedWalkGuardUnitTests(unittest.TestCase):

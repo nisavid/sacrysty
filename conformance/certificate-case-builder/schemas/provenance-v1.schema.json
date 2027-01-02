@@ -16,7 +16,7 @@
             "type": "object",
             "properties": {
               "artifact": {
-                "$ref": "definitions-v1.schema.json#/$defs/reference"
+                "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/reference"
               },
               "classification": {
                 "type": "string",
@@ -54,7 +54,7 @@
               "aliases": {
                 "type": "array",
                 "items": {
-                  "$ref": "definitions-v1.schema.json#/$defs/identity"
+                  "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/identity"
                 },
                 "minItems": 0
               }
@@ -91,5 +91,5 @@
   ],
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "io.nisavid.sacrysty.certificate-case-provenance/v1"
+  "$id": "https://sacrysty.nisavid.io/schemas/certificate-case-provenance/v1"
 }

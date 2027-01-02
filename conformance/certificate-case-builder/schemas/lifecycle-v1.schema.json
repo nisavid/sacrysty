@@ -27,12 +27,12 @@
           ]
         },
         "subject": {
-          "$ref": "definitions-v1.schema.json#/$defs/specification-reference"
+          "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/specification-reference"
         },
         "predecessors": {
           "type": "array",
           "items": {
-            "$ref": "definitions-v1.schema.json#/$defs/lifecycle-reference"
+            "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/lifecycle-reference"
           },
           "minItems": 0,
           "maxItems": 1
@@ -61,5 +61,5 @@
   ],
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "io.nisavid.sacrysty.certificate-case-lifecycle/v1"
+  "$id": "https://sacrysty.nisavid.io/schemas/certificate-case-lifecycle/v1"
 }

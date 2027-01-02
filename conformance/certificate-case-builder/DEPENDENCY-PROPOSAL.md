@@ -5,7 +5,8 @@ of constructing the two prescribed disposable families and inspecting their
 public artifacts. Retain the reviewed source and complete lock here, with
 publishing disabled. This is a proposal; no Cargo manifest, source crate,
 resolved dependency set, lockfile, executable, or approved build recipe is
-present in this slice. Root Cargo.toml/Cargo.lock remain FIDO-reserved.
+present in this slice. This proposal leaves the root `Cargo.toml` and
+`Cargo.lock` unchanged.
 
 The accepted construction plan grounds its operations in `sequoia-openpgp`
 source at commit `1c9458c45b802bc21f6c7cb357128d6e3d4f49ec`
@@ -15,7 +16,7 @@ an unreviewed current release or inventing cryptographic primitives. A source
 commit does not establish a crate archive, executable, backend, or qualified
 dependency closure.
 
-The next specialist bundle must decide or return explicit open gates for:
+The next builder proposal must decide, or list as open:
 
 1. Exact source/archive correspondence and dependency version; every selected
    backend, feature, transitive dependency, and source/patch must be explicit.
@@ -32,11 +33,9 @@ The next specialist bundle must decide or return explicit open gates for:
    on the same candidate, followed by separate build/material/runtime gates.
 
 Cargo resolution, dependency fetch and lock generation are held. Preparing
-this proposal does not permit them. If a complete lock cannot be obtained from
-reviewed frozen source inputs without those operations, return the necessary
-bounded generation/fetch request before acting. New specialist setup, status,
-probe or transfer also requires its existing separate gates; this slice
-prepares a local review packet and transfers nothing.
+this proposal does not permit them. If a complete lock cannot be produced from
+reviewed, fixed source inputs without them, say so and ask the maintainer before
+doing any of them.
 
 Do not infer a successful construction from these schemas or inert tests.
 Signatures, certificates, private keys, fingerprints, build receipts, observed
