@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+readonly storage_refusal='result storage must be outside the checkout that encloses the synthetic source'
+readonly line_break_refusal='result directory path must not contain a line break'
+
+clone_checkout() {
+  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$1" "$2"
+}
+
 test_forwarding_python_wrapper_is_rejected_without_execution() {
   local wrapper="$scratch_directory/forwarding-python"
   local marker="$scratch_directory/forwarding-python-ran"
@@ -102,6 +109,70 @@ assert result["checks"] == {"normal_exit": 0, "optimized_exit": 0}
 PY
 }
 
+# Run a checker from a directory that holds a competing pathlib. That module
+# records the command of each process that loads it, then hands over to the
+# genuine one, so a child that loads it still finishes its work.
+run_checker_beside_competing_module() {
+  local checkout=$1 directory=$2
+  mkdir "$directory" "$directory.tmp"
+  cat >"$directory/pathlib.py" <<'PY'
+import os
+import sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(here, f"loaded-{os.getpid()}"), "w") as record:
+    record.write("\n".join(sys.orig_argv))
+sys.path[:] = [entry for entry in sys.path if os.path.abspath(entry) != here]
+del sys.modules["pathlib"]
+import pathlib
+PY
+  (cd "$directory" && TMPDIR="$directory.tmp" \
+    "$python_executable" -I -S -B "$checkout/conformance/check-fido-custody.py")
+}
+
+test_marker_children_ignore_caller_directory() {
+  local pinned="$scratch_directory/competing-module-pinned"
+  local control="$scratch_directory/competing-module-control"
+  local control_source="$scratch_directory/competing-module-control-source"
+
+  run_checker_beside_competing_module "$source_root" "$pinned"
+
+  # Without a control, an empty record could mean that no child ran. Remove the
+  # isolation flags from the four launches; every child must then be recorded.
+  mkdir "$control_source"
+  cp -R "$source_root/." "$control_source"
+  "$python_executable" -I -S -B - "$pinned" "$control_source/conformance/check-fido-custody.py" <<'PY'
+import pathlib
+import sys
+
+loaded = [path.read_text() for path in pathlib.Path(sys.argv[1]).glob("loaded-*")]
+if loaded:
+    sys.exit("a checker child imported from the caller's working directory:\n" + "\n\n".join(loaded))
+checker = pathlib.Path(sys.argv[2])
+script = checker.read_text(encoding="utf-8")
+isolated = '[sys.executable, "-I", "-S", "-B", "-c", '
+if script.count(isolated) != 4:
+    sys.exit("could not remove isolation from the four marker-producing children")
+checker.write_text(script.replace(isolated, '[sys.executable, "-c", '), encoding="utf-8")
+PY
+  run_checker_beside_competing_module "$control_source" "$control"
+  "$python_executable" -I -S -B - "$control" <<'PY'
+import pathlib
+import sys
+
+loaded = [path.read_text() for path in pathlib.Path(sys.argv[1]).glob("loaded-*")]
+for marker in (
+    "interrupt-child-pid",
+    "ordered-descendant-ready",
+    "redirected-child-ready",
+    "cleanup-denied-child-pid",
+    "readiness-producer-pid",
+):
+    if not any(marker in command for command in loaded):
+        sys.exit(f"control did not observe the child that writes {marker}")
+PY
+}
+
 test_failed_preflight_invalidates_reused_results() {
   local output_file="$scratch_directory/reused-result-preflight.log"
   local symlink_result="$scratch_directory/reused-symlink.json"
@@ -165,9 +236,7 @@ test_source_contained_result_request_preserves_source() {
     printf 'expected source-contained result storage to be rejected\n' >&2
     return 1
   fi
-  grep -F \
-    'result storage must be outside the synthetic source checkout' \
-    "$output_file" >/dev/null
+  grep -F "$storage_refusal" "$output_file" >/dev/null
   if ! cmp -s "$expected_result" "$existing_result"; then
     printf 'invalid result request deleted or changed a source-contained file\n' >&2
     return 1
@@ -178,9 +247,7 @@ test_source_contained_result_request_preserves_source() {
     printf 'expected missing source-contained result storage to be rejected\n' >&2
     return 1
   fi
-  grep -F \
-    'result storage must be outside the synthetic source checkout' \
-    "$output_file" >/dev/null
+  grep -F "$storage_refusal" "$output_file" >/dev/null
   if [[ -e ${missing_result%/*} ]]; then
     printf 'invalid result request created a directory in the source checkout\n' >&2
     return 1
@@ -203,13 +270,14 @@ test_implementation_blob_check() {
   local name=$1 state=$2
   local checkout="$scratch_directory/$name-$state"
   local relative_path="qualification/fido-custody/$name"
+  local script="$checkout/$relative_path"
   local result_file="$checkout-result.json"
   local output_file="$checkout.log"
   local expected_message="implementation blob mismatch: $relative_path"
   local original replacement
   local -a arguments
 
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$root_directory" "$checkout"
+  clone_checkout "$root_directory" "$checkout"
   if [[ $state == replacement || $state == original ]]; then
     original=$(git -C "$checkout" rev-parse "HEAD:$relative_path")
     { cat "$checkout/$relative_path"; printf '\n'; } >"$checkout.variant"
@@ -219,7 +287,12 @@ test_implementation_blob_check() {
       cp "$checkout.variant" "$checkout/$relative_path"
     fi
   else
-    printf '\n# Disposable edit.\n' >>"$checkout/$relative_path"
+    if [[ $state == sibling ]]; then
+      # Run an edited copy while the file at the expected path stays unchanged.
+      script="$checkout/qualification/fido-custody/sibling.sh"
+      cp "$checkout/$relative_path" "$script"
+    fi
+    printf '\n# Disposable edit.\n' >>"$script"
     if [[ $state == staged ]]; then
       git -C "$checkout" add -- "$relative_path"
     fi
@@ -240,7 +313,7 @@ test_implementation_blob_check() {
   fi
 
   if TEST_TMPDIR="$checkout/missing" TMPDIR="$checkout/missing" \
-    bash "$checkout/$relative_path" "${arguments[@]}" >"$output_file" 2>&1; then
+    bash "$script" "${arguments[@]}" >"$output_file" 2>&1; then
     printf 'expected %s (%s) to stop before running checks\n' "$name" "$state" >&2
     return 1
   fi
@@ -253,14 +326,19 @@ test_implementation_blob_check() {
 
 assert_source_refusal() {
   local selected_runner=$1 checkout=$2 reason=$3 result_state=${4:-cleared}
-  local result="$scratch_directory/refusal.json" output="$scratch_directory/refusal.log"
+  local result=${5:-$scratch_directory/refusal.json} output="$scratch_directory/refusal.log"
   printf '{"outcome":"passed","stale":true}\n' >"$result"
   if TMPDIR="$scratch_directory" bash "$selected_runner" "$checkout" "$result" "$(uname -m)" "$python_executable" \
     >"$output" 2>&1; then
     printf 'runner accepted source despite %s\n' "$reason" >&2
     return 1
   fi
-  printf '%s. Use a fresh checkout of the pinned revision.\n' "$reason" | cmp - "$output"
+  if [[ $reason == "$storage_refusal" || $reason == "$line_break_refusal" ||
+    $reason == 'runner path '* || $reason == 'Python executable path '* ]]; then
+    printf '%s\n' "$reason" | cmp - "$output"
+  else
+    printf '%s. Use a fresh checkout of the pinned revision.\n' "$reason" | cmp - "$output"
+  fi
   if [[ $result_state == preserved ]]; then
     printf '{"outcome":"passed","stale":true}\n' | cmp - "$result"
   else
@@ -286,8 +364,254 @@ test_nested_source_is_rejected() {
   assert_harness_source_refusal "$checkout" "$reason" "$scratch_directory/missing"
 }
 
+# Request a result inside or through the checkout that encloses a nested source.
+# The refusal must leave that checkout as it was.
+assert_enclosing_checkout_is_preserved() {
+  local checkout=$1 result=$2
+  local reason=${3:-$storage_refusal} nested=${4:-docs}
+  local output="$scratch_directory/enclosing-checkout.log"
+  printf 'preserve\n' >"$checkout/sibling-result"
+  if bash "$runner" "$checkout/$nested" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'expected nested source to be rejected\n' >&2
+    return 1
+  fi
+  printf 'preserve\n' | cmp - "$checkout/sibling-result"
+  if [[ -e $checkout/missing ]]; then
+    printf 'refused result request created a directory in the source checkout\n' >&2
+    return 1
+  fi
+  if ! grep -F "$reason" "$output" >/dev/null; then
+    cat "$output" >&2
+    return 1
+  fi
+}
+
+test_nested_source_result_preserves_enclosing_checkout() {
+  local checkout="$scratch_directory/nested-result-source"
+  local alternate="$scratch_directory/NESTED-RESULT-SOURCE"
+  clone_checkout "$source_root" "$checkout"
+  assert_enclosing_checkout_is_preserved "$checkout" "$checkout/sibling-result"
+  assert_enclosing_checkout_is_preserved "$checkout" "$checkout/missing/result"
+  # This result is outside the checkout, but its spelling passes through it.
+  assert_enclosing_checkout_is_preserved "$checkout" "$checkout/missing/../../outside/result" \
+    'source directory must be the Git worktree root'
+  if [[ $alternate -ef $checkout ]]; then
+    assert_enclosing_checkout_is_preserved "$checkout" "$alternate/sibling-result"
+    assert_enclosing_checkout_is_preserved "$checkout" "$alternate/missing/result"
+  fi
+}
+
+test_root_level_result_spares_current_directory() {
+  # Nothing named after the scratch directory exists directly under /.
+  local directory="$scratch_directory/root-level-result" name=${scratch_directory##*/}
+  local output="$scratch_directory/root-level-result.log"
+  mkdir "$directory"
+  printf 'preserve\n' >"$directory/$name"
+  if (cd "$directory" && bash "$runner" "$source_root/docs" "/$name" "$(uname -m)" "$python_executable") \
+    >"$output" 2>&1; then
+    printf 'expected nested source to be rejected\n' >&2
+    return 1
+  fi
+  printf 'preserve\n' | cmp - "$directory/$name"
+  grep -F 'source directory must be the Git worktree root' "$output" >/dev/null
+}
+
+test_undiscoverable_checkout_is_preserved() {
+  local kind=$1 outer="$scratch_directory/undiscoverable-$1" shim="$scratch_directory/undiscoverable-bin"
+  local checkout="$outer/checkout" root_reason='source directory must be the Git worktree root' PATH=$PATH REAL_GIT
+  local reason=$root_reason
+  git init --quiet "$outer"
+  clone_checkout "$source_root" "$checkout"
+  case $kind in
+    unreported)
+      # Git reports no root for a checkout that it does not trust, for example.
+      mkdir "$shim"
+      cat >"$shim/git" <<'SH'
+#!/bin/sh
+for arg do
+  if [ "$arg" = --show-toplevel ]; then exit 128; fi
+done
+exec "$REAL_GIT" "$@"
+SH
+      chmod +x "$shim/git"
+      REAL_GIT=$(type -P git)
+      export REAL_GIT
+      PATH="$shim:$PATH"
+      ;;
+    damaged)
+      rm -- "$checkout/.git/HEAD"
+      reason='cannot resolve source checkout HEAD'
+      ;;
+    redirected)
+      mkdir "$checkout.other"
+      git -C "$checkout" config core.worktree "$checkout.other"
+      ;;
+    redirected-to-source)
+      # Git now accepts the nested source as a root. An empty index gives the
+      # runner a predictable reason to refuse it.
+      rm -- "$checkout/.git/index"
+      git -C "$checkout" config core.worktree "$checkout/docs"
+      reason='source checkout index differs from the pinned commit'
+      ;;
+  esac
+  assert_enclosing_checkout_is_preserved "$checkout" "$checkout/sibling-result"
+  assert_enclosing_checkout_is_preserved "$checkout" "$checkout/missing/result"
+  # A result outside the checkout must still be invalidated, even in an outer
+  # repository. Git places a damaged checkout in the repository that encloses it,
+  # so a result in that repository is preserved instead.
+  if [[ $kind == damaged ]]; then
+    assert_source_refusal "$runner" "$checkout" "$storage_refusal" preserved "$outer/stale.json"
+  else
+    assert_source_refusal "$runner" "$checkout" "$root_reason" cleared "$outer/stale.json"
+  fi
+  assert_source_refusal "$runner" "$checkout/docs" "$reason"
+  if [[ $kind == redirected ]]; then
+    # The worktree that Git reports is protected, even outside the checkout.
+    assert_source_refusal "$runner" "$checkout" "$storage_refusal" preserved "$checkout.other/stale.json"
+    # A line break that ends the reported name makes it a different directory.
+    mkdir "$checkout.other"$'\n'
+    git -C "$checkout" config core.worktree "$checkout.other"$'\n'
+    assert_source_refusal "$runner" "$checkout" "$root_reason" cleared "$checkout.other/stale.json"
+    # The reported name can also differ from the source's only by that line break.
+    mkdir "$checkout"$'\n'
+    git -C "$checkout" config core.worktree "$checkout"$'\n'
+    assert_source_refusal "$runner" "$checkout" "$root_reason" cleared "$outer/stale.json"
+    assert_harness_source_refusal "$checkout" "$root_reason" "$scratch_directory/missing"
+    # The harness must read the directory it was given, not the one without it.
+    assert_harness_source_refusal "$checkout"$'\n' 'cannot resolve source checkout HEAD' "$scratch_directory/missing"
+  fi
+}
+
+test_line_break_in_result_directory_is_rejected() {
+  local base="$scratch_directory/line-break" checkout="$scratch_directory/line-break/checkout"
+  mkdir "$base" "$base/first"$'\n' "$base/second"$'\n'
+  clone_checkout "$source_root" "$checkout"
+  # Without its final line break, each directory's name is a link: the first to
+  # the second directory, and the second into the source checkout.
+  ln -s $'second\n' "$base/first"
+  ln -s checkout/docs "$base/second"
+  printf 'preserve\n' >"$checkout/docs/r.json"
+  assert_source_refusal "$runner" "$checkout" "$line_break_refusal" preserved "$base/first"$'\n/r.json'
+  printf 'preserve\n' | cmp - "$checkout/docs/r.json"
+
+  assert_enclosing_checkout_is_preserved "$checkout" "$base/line"$'\nbreak/result' "$line_break_refusal"
+  if [[ -e "$base/line"$'\nbreak' ]]; then
+    printf 'refused result request created a directory with a line break in its name\n' >&2
+    return 1
+  fi
+}
+
+test_stray_git_entry_does_not_end_boundary() {
+  local kind=$1 checkout="$scratch_directory/stray-$1" nested=docs result
+  clone_checkout "$source_root" "$checkout"
+  case $kind in
+    directory) mkdir "$checkout/docs/.git" ;;
+    file) printf 'not a repository\n' >"$checkout/docs/.git" ;;
+    file-between)
+      printf 'not a repository\n' >"$checkout/docs/.git"
+      nested=docs/adr
+      ;;
+  esac
+  for result in "$checkout/sibling-result" "$checkout/missing/result"; do
+    assert_enclosing_checkout_is_preserved "$checkout" "$result" "$storage_refusal" "$nested"
+  done
+}
+
+test_uncommitted_evidence_is_rejected() {
+  local path=$1 checkout="$scratch_directory/implementation-evidence" output="$scratch_directory/implementation-evidence.log"
+  clone_checkout "$root_directory" "$checkout"
+  printf '\n# Uncommitted evidence edit.\n' >>"$checkout/$path"
+  if TMPDIR="$scratch_directory" bash "$checkout/qualification/fido-custody/run-synthetic-ci.sh" \
+    "$source_root" "$scratch_directory/implementation-evidence.json" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'expected uncommitted evidence to be rejected: %s\n' "$path" >&2
+    return 1
+  fi
+  grep -F "implementation blob mismatch: $path" "$output" >/dev/null
+  if [[ -e $scratch_directory/implementation-evidence.json ]]; then
+    printf 'refused evidence left a result: %s\n' "$path" >&2
+    return 1
+  fi
+  rm -rf -- "$checkout"
+}
+
+test_line_break_in_executed_path_is_rejected() {
+  local base="$scratch_directory/executed-line-break" directory=qualification/fido-custody
+  local checkout="$base/checkout" output="$base/harness.log" reason='runner path must not contain a line break'
+  mkdir "$base"
+  # Put a usable neighbor at each name without its final line break.
+  clone_checkout "$root_directory" "$checkout"
+  clone_checkout "$root_directory" "$checkout"$'\n'
+  assert_source_refusal "$checkout"$'\n'"/$directory/run-synthetic-ci.sh" "$source_root" "$reason" preserved
+  cp "$runner" "$checkout/$directory/run-synthetic-ci.sh"$'\n'
+  assert_source_refusal "$checkout/$directory/run-synthetic-ci.sh"$'\n' "$source_root" "$reason" preserved
+  ln -s "$python_executable" "$base/python"
+  : >"$base/python"$'\n'
+  python_executable="$base/python"$'\n' assert_source_refusal "$runner" "$source_root" \
+    'Python executable path must not contain a line break' preserved
+
+  if TEST_TMPDIR="$base/missing" bash "$checkout"$'\n'"/$directory/test-run-synthetic-ci.sh" \
+    "$source_root" "$python_executable" >"$output" 2>&1; then
+    printf 'expected the harness to refuse a line break in its own path\n' >&2
+    return 1
+  fi
+  printf 'harness path must not contain a line break\n' | cmp - "$output"
+}
+
+test_ambient_git_worktree_cannot_move_boundary() {
+  local checkout="$scratch_directory/ambient-worktree-source" other="$scratch_directory/ambient-worktree-other"
+  local result
+  clone_checkout "$source_root" "$checkout"
+  clone_checkout "$source_root" "$other"
+  for result in "$checkout/sibling-result" "$checkout/missing/result"; do
+    GIT_DIR="$other/.git" GIT_WORK_TREE="$other" \
+      assert_enclosing_checkout_is_preserved "$checkout" "$result"
+    GIT_DIR="$checkout/.git" GIT_WORK_TREE="$checkout/docs" \
+      assert_enclosing_checkout_is_preserved "$checkout" "$result"
+  done
+}
+
+test_alternate_index_cannot_hide_staged_change() {
+  local checkout="$scratch_directory/alternate-index-source" clean_index="$scratch_directory/clean-index"
+  local result="$scratch_directory/alternate-index-result" output="$scratch_directory/alternate-index.log" blob
+  clone_checkout "$source_root" "$checkout"
+  cp "$checkout/.git/index" "$clean_index"
+  blob=$(printf 'Disposable staged edit.\n' | git -C "$checkout" hash-object -w --stdin)
+  git -C "$checkout" update-index --cacheinfo "100644,$blob,README.md"
+  if GIT_INDEX_FILE="$clean_index" bash "$runner" "$checkout" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+    printf 'runner accepted a staged change hidden by an alternate index\n' >&2
+    return 1
+  fi
+  grep -F 'source checkout index differs from the pinned commit' "$output" >/dev/null
+  [[ ! -e $result ]]
+}
+
+test_ambient_storage_cannot_hide_other_source() {
+  local clean="$scratch_directory/ambient-storage-clean" moved="$scratch_directory/ambient-storage-moved"
+  local empty="$scratch_directory/ambient-storage-empty" variable checkout location reason output result
+  clone_checkout "$source_root" "$clean"
+  clone_checkout "$source_root" "$moved"
+  git -C "$moved" -c user.name=Disposable -c user.email=disposable@example.invalid -c commit.gpgSign=false \
+    -c core.hooksPath=/dev/null commit --quiet --allow-empty --message 'Disposable other commit.'
+  clone_checkout "$source_root" "$empty"
+  rm -rf -- "${empty:?}/.git/objects/pack"
+  # Git versions that don't know a variable ignore it, and the refusal is the same.
+  for variable in GIT_REF_STORAGE_FORMAT GIT_REFERENCE_BACKEND GIT_OBJECT_STORAGE_FORMAT; do
+    checkout=$moved location="$clean/.git" reason='source revision mismatch'
+    if [[ $variable == GIT_OBJECT_STORAGE_FORMAT ]]; then
+      checkout=$empty location="$clean/.git/objects" reason='cannot resolve source checkout HEAD'
+    fi
+    result="$scratch_directory/$variable-result" output="$scratch_directory/$variable.log"
+    if env "$variable=files://$location" bash "$runner" "$checkout" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+      printf 'runner accepted another source hidden by %s\n' "$variable" >&2
+      return 1
+    fi
+    grep -F "$reason" "$output" >/dev/null
+    [[ ! -e $result ]] || return 1
+  done
+}
+
 test_source_lookup_failures() {
-  local kind=$1 checkout="$scratch_directory/lookup-$1" reason state=preserved
+  local kind=$1 checkout="$scratch_directory/lookup-$1" reason runner_reason state=preserved
   case $kind in
     missing) reason='source root must name an existing directory' ;;
     file)
@@ -299,20 +623,37 @@ test_source_lookup_failures() {
       chmod 000 "$checkout"
       reason='cannot resolve source directory'
       ;;
+    line-break)
+      # Only the runner refuses this, so skip the harness check below.
+      mkdir "$checkout"$'\n'
+      assert_source_refusal "$runner" "$checkout"$'\n' 'source directory path must not contain a line break' preserved
+      return
+      ;;
     nonrepo)
       mkdir "$checkout"
       reason='cannot resolve source checkout HEAD'
       state=cleared
       ;;
   esac
+  runner_reason=$reason
+  if [[ $kind == nonrepo && -n $scratch_is_enclosed ]]; then
+    # The runner ignores this ceiling when it decides where a result may go.
+    runner_reason=$storage_refusal
+    state=preserved
+  fi
   # Prevent Git from discovering a parent repository when TEST_TMPDIR is inside one.
-  GIT_CEILING_DIRECTORIES="$scratch_directory" assert_source_refusal "$runner" "$checkout" "$reason" "$state"
+  GIT_CEILING_DIRECTORIES="$scratch_directory" assert_source_refusal "$runner" "$checkout" "$runner_reason" "$state"
+  if [[ $kind == nonrepo ]]; then
+    # The source itself is protected, even without a repository.
+    GIT_CEILING_DIRECTORIES="$scratch_directory" assert_source_refusal "$runner" "$checkout" \
+      "$storage_refusal" preserved "$checkout/stale.json"
+  fi
   GIT_CEILING_DIRECTORIES="$scratch_directory" assert_harness_source_refusal "$checkout" "$reason"
 }
 
 test_git_comparison_failure() {
   local kind=$1 checkout="$scratch_directory/git-$1" reason REAL_GIT
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  clone_checkout "$source_root" "$checkout"
   case $kind in
     index)
       # Git cannot compare a corrupt index. A valid index with staged edits returns 1.
@@ -346,7 +687,7 @@ test_source_checkout_change_is_rejected() {
 
   mkdir -p "$scratch_directory/empty-git-template"
   GIT_TEMPLATE_DIR="$scratch_directory/empty-git-template" \
-    git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+    clone_checkout "$source_root" "$checkout"
   git -C "$checkout" config status.showUntrackedFiles no
   case $kind in
     untracked)
@@ -470,7 +811,7 @@ test_expected_sha256_mismatch_is_rejected() {
   local runner_path=qualification/fido-custody/run-synthetic-ci.sh
   local expected observed fixture_revision
 
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$root_directory" "$checkout"
+  clone_checkout "$root_directory" "$checkout"
   printf -v expected '%064d' 0
   observed=$("$python_executable" -I -S -B - "$checkout/$runner_path" "$source_root/$input" "$expected" <<'PY'
 import hashlib
@@ -501,7 +842,7 @@ test_tracked_source_edits_are_rejected() {
 
   local empty_tree replacement
   mkdir "$disposable_root"
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$controlled_source"
+  clone_checkout "$source_root" "$controlled_source"
   empty_tree=$(git -C "$controlled_source" mktree </dev/null)
   replacement=$(git -C "$controlled_source" -c user.name=Fixture -c user.email=fixture@example.invalid \
     -c commit.gpgSign=false commit-tree "$empty_tree" -m 'test: substitute an empty source tree')
@@ -577,7 +918,7 @@ test_source_change_after_preflight_fails_run() {
   local result_file="$scratch_directory/$kind-after-preflight.json"
   local native_uname expected_arch runner_exit=0
 
-  git -c advice.detachedHead=false clone --quiet --no-local --depth 1 -- "$source_root" "$checkout"
+  clone_checkout "$source_root" "$checkout"
   mkdir "$commands"
   if [[ $kind == ignored ]]; then
     mkdir -p "$checkout/.git/info"
@@ -600,6 +941,14 @@ if [ "$#" -eq 1 ] && [ "$1" = -m ]; then
       blob=$(printf 'Disposable staged edit.\n' |
         git -C "$SACRYSTY_POSTRUN_SOURCE" hash-object -w --stdin)
       git -C "$SACRYSTY_POSTRUN_SOURCE" update-index --cacheinfo "100644,$blob,README.md"
+      ;;
+    head)
+      old=$(git -C "$SACRYSTY_POSTRUN_SOURCE" rev-parse HEAD)
+      tree=$(git -C "$SACRYSTY_POSTRUN_SOURCE" rev-parse 'HEAD^{tree}')
+      commit=$(printf 'same tree, different revision\n' | git -C "$SACRYSTY_POSTRUN_SOURCE" -c user.name=Fixture -c user.email=fixture@example.invalid commit-tree "$tree")
+      [ "$commit" != "$old" ]
+      [ "$(git -C "$SACRYSTY_POSTRUN_SOURCE" rev-parse "$commit^{tree}")" = "$tree" ]
+      git -C "$SACRYSTY_POSTRUN_SOURCE" update-ref HEAD "$commit"
       ;;
   esac
 fi
@@ -634,7 +983,7 @@ test_successful_candidate_run_records_observations() {
   mkdir "$disposable_root"
   TMPDIR="$disposable_root" \
     bash "$runner" "$source_root" "$result_file" "$(uname -m)" "$python_executable"
-  "$python_executable" -I -S -B - "$result_file" "$workflow_file" "$source_root" "$python_executable" "$source_revision" <<'PY'
+  "$python_executable" -I -S -B - "$result_file" "$workflow_file" "$source_root" "$python_executable" "$source_revision" "${source_inputs[@]}" <<'PY'
 import hashlib
 import json
 import pathlib
@@ -646,15 +995,7 @@ source_root = pathlib.Path(sys.argv[3])
 selected_python = pathlib.Path(sys.argv[4]).resolve(strict=True)
 result = json.loads(result_path.read_text(encoding="utf-8"))
 expected_workflow_digest = hashlib.sha256(workflow_path.read_bytes()).hexdigest()
-expected_inputs = {
-    "adapters/fido_custody.py",
-    "adapters/fido-custody-v1.md",
-    "conformance/check-fido-custody.py",
-    "conformance/test_support.py",
-    "sacrysty_runtime/__init__.py",
-    "sacrysty_runtime/process_groups.py",
-    "sacrysty_runtime/strict_json.py",
-}
+expected_inputs = set(sys.argv[6:])
 assert set(result["source"]["sha256"]) == expected_inputs
 for relative_path in expected_inputs:
     expected_digest = hashlib.sha256((source_root / relative_path).read_bytes()).hexdigest()
@@ -694,13 +1035,15 @@ main() {
   fi
 
   local prerequisite script_path script_directory
-  for prerequisite in bash chmod cmp cp git grep ln mkdir mktemp realpath rm uname; do
+  for prerequisite in bash chmod cmp cp env git grep ln mkdir mktemp realpath rm uname; do
     if ! command -v "$prerequisite" >/dev/null; then
       printf 'required command is unavailable: %s\n' "$prerequisite" >&2
       return 2
     fi
   done
 
+  [[ $(realpath -- "${BASH_SOURCE[0]}"; printf .) != *$'\n'*$'\n.' ]] ||
+    { printf 'harness path must not contain a line break\n' >&2; return 1; }
   script_path=$(realpath -- "${BASH_SOURCE[0]}")
   script_directory=${script_path%/*}
   root_directory=$(realpath -- "$script_directory/../..")
@@ -714,11 +1057,11 @@ main() {
   local source_error=
   if [[ ! -d $1 ]]; then
     source_error='source root must name an existing directory'
-  elif ! source_root=$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -P 2>/dev/null); then
+  elif ! source_root=$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -P 2>/dev/null && printf .); then
     source_error='cannot resolve source directory'
-  elif ! source_revision=$(git --no-replace-objects -C "$source_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null); then
+  elif source_root=${source_root%$'\n.'}; ! source_revision=$(git --no-replace-objects -C "$source_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null); then
     source_error='cannot resolve source checkout HEAD'
-  elif [[ $(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null) != "$source_root" ]]; then
+  elif [[ $(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null; printf .) != "$source_root"$'\n.' ]]; then
     source_error='source directory must be the Git worktree root'
   fi
   if [[ -n $source_error ]]; then
@@ -736,18 +1079,43 @@ main() {
     rm -rf -- "$scratch_directory"
   ' EXIT
 
+  # A fixture without a repository of its own cannot store a result beside itself
+  # when another checkout encloses it.
+  local scratch_is_enclosed='' ancestor=$scratch_directory
+  while [[ -n $ancestor ]]; do
+    ancestor=${ancestor%/*}
+    if [[ -e $ancestor/.git || -L $ancestor/.git ]]; then
+      scratch_is_enclosed=1
+    fi
+  done
+
   local script state
   for script in run-synthetic-ci.sh test-run-synthetic-ci.sh; do
-    for state in unstaged staged replacement original; do
+    for state in unstaged staged sibling replacement original; do
       test_implementation_blob_check "$script" "$state"
     done
   done
   test_forwarding_python_wrapper_is_rejected_without_execution
   local kind
-  for kind in missing file inaccessible nonrepo; do
+  for kind in missing file inaccessible line-break nonrepo; do
     test_source_lookup_failures "$kind"
   done
   test_nested_source_is_rejected
+  test_nested_source_result_preserves_enclosing_checkout
+  test_root_level_result_spares_current_directory
+  for kind in unreported damaged redirected redirected-to-source; do
+    test_undiscoverable_checkout_is_preserved "$kind"
+  done
+  for kind in directory file file-between; do
+    test_stray_git_entry_does_not_end_boundary "$kind"
+  done
+  test_line_break_in_result_directory_is_rejected
+  test_line_break_in_executed_path_is_rejected
+  test_ambient_git_worktree_cannot_move_boundary
+  test_alternate_index_cannot_hide_staged_change
+  test_ambient_storage_cannot_hide_other_source
+  test_uncommitted_evidence_is_rejected .github/workflows/fido-custody-qualification.yml
+  test_uncommitted_evidence_is_rejected qualification/fido-custody/preparation-2026-09-16.md
   for kind in index tree; do
     test_git_comparison_failure "$kind"
   done
@@ -757,6 +1125,7 @@ main() {
     test_source_checkout_change_is_rejected "$kind"
   done
   test_ambient_python_packages_are_excluded
+  test_marker_children_ignore_caller_directory
   test_failed_preflight_invalidates_reused_results
   test_source_contained_result_request_preserves_source
   test_result_links_do_not_mutate_source
@@ -779,6 +1148,7 @@ main() {
   done
   test_source_change_after_preflight_fails_run ignored
   test_source_change_after_preflight_fails_run index
+  test_source_change_after_preflight_fails_run head
   test_successful_candidate_run_records_observations
   printf 'fido custody qualification runner tests passed\n'
 }

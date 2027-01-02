@@ -21,7 +21,9 @@ worker, or any custody or production path.
   and emits the candidate-bound result.
 - [`test-run-synthetic-ci.sh`](test-run-synthetic-ci.sh) exercises the runner's
   import, result-invalidation, rejection, and failure-propagation boundaries
-  before the workflow relies on a direct result.
+  before the workflow relies on a direct result. It also shows that the
+  checker's inline children that write markers ignore one competing module in
+  the caller's working directory.
 
 The workflow and runner are the executable authority for the current source
 selection. The result emitted by a particular run records the implementation,
@@ -51,10 +53,12 @@ index, and files on disk with the pin. Each source refusal gives the reason
 and the fresh-checkout instruction. A failed Git comparison or tree read
 has its own diagnostic. The runner checks each tracked entry's type,
 mode, and bytes and rejects extra entries, including empty directories and
-ignored bytecode caches. Git ignore rules, index flags, and replacement refs
+ignored bytecode caches. Git ignore rules, index flags, replacement refs, and
+an alternate index, ref store, object store, or worktree set in the environment
 cannot hide these changes. After both modes finish, the runner checks the
-index and files on disk again. A change at that point produces a failed
-result with `clean_after` set to `false`, even when both checker exits are zero.
+revision, index, and files on disk again. A change at that point, including a
+move to another commit with the same tree, produces a failed result with
+`clean_after` set to `false`, even when both checker exits are zero.
 
 The result records the seven SHA-256 entries that passed preflight. The
 harness independently hashes those files and reads the expected revision
@@ -89,13 +93,20 @@ file resolves to its declared path under that root before it runs the checker.
 `PYTHONPATH`, user-site packages, `sitecustomize`, and ambient regular
 packages therefore cannot replace the bound project modules.
 
+The checker starts four kinds of inline child that write readiness, PID, or
+survival markers. The harness runs the pinned checker from a directory that
+holds a competing `pathlib` module and requires that no child loads it. As a
+control, it repeats the run on a copy of the checker without the children's
+isolation flags and requires that each of them loads it.
+
 The workflow checks out its own implementation revision separately from the
 frozen source. Before running its tests, the harness compares its script bytes
 with the harness blob at the workflow revision (the implementation checkout's
 `HEAD` for local runs). The runner likewise compares its own script bytes with
-the blob at the implementation commit it records. Both comparisons read the
-original Git objects even when the checkout has replacement refs. A staged or
-unstaged edit to the executing script fails this check.
+the blob at the implementation commit it records, and does the same for the
+workflow file and the preparation report before it records their digests. These
+comparisons read the original Git objects even when the checkout has
+replacement refs. An uncommitted edit to any of these files fails the check.
 
 The workflow runs the behavioral harness with a writable `TEST_TMPDIR`
 relative to the job's temporary directory. The harness resolves its scratch
@@ -118,10 +129,26 @@ and copies it to the job summary, including `checks.normal_exit` and
 ## Result destination behavior
 
 A well-formed invocation with available prerequisites and an existing source
-directory compares the prospective result parent’s resolved path with the
-checkout path. It rejects a matching path or a child of that path. It then
-creates the parent using the caller’s spelling and repeats the comparison
-using the parent’s physical path before replacing an existing result.
+directory resolves the prospective result parent. The runner protects:
+
+- the source directory;
+- the worktree root that Git reports for the source directory; and
+- each directory that holds a `.git` entry, from the source directory up to the
+  first one whose entry Git recognizes as a repository.
+
+The runner rejects a result parent that is, or is inside, a protected directory.
+It compares filesystem identities, so it also rejects a path that differs only
+in case. It then creates the resolved parent and repeats the comparison before
+replacing an existing result.
+
+A repository above the first recognized one is not protected. If the source is
+nested in a repository that is itself inside another repository, an old result
+in the outer one is still invalidated.
+
+The source's Git directory is not protected when it lies outside the protected
+directories, as it does for a linked worktree, a separate Git directory, or a
+submodule. If a caller names a result path there, the runner deletes an existing
+file at that path, as it does at any other external destination.
 
 Once that validation succeeds, the runner unlinks any existing non-directory
 entry at the result path before source identity, digest, cleanliness,
@@ -136,10 +163,17 @@ Wrong argument counts, unavailable commands, a missing or inaccessible source
 directory, an invalid Python executable selection, an invalid result name,
 an uncreatable result parent, and an existing directory at the result path
 can fail before an old path is invalidated because the runner
-cannot establish or perform the safe file operation. The hosted workflow does
+cannot establish or perform the safe file operation. A rejected result parent
+also leaves an old result in place. If the source directory has no valid
+repository of its own but is inside another repository, that repository is
+protected, so an old result anywhere in it is kept. The hosted workflow does
 not reuse such a path: it binds `RESULT_FILE` to the current job's
 `runner.temp` directory. Direct callers that reuse a destination must satisfy
 the validated invocation conditions above.
+
+The runner refuses a source directory, result parent, or Python executable whose
+resolved path contains a line break, and it refuses to run from such a path
+itself. It does so before it creates or deletes anything.
 
 ## Status and provenance
 

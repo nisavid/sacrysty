@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly expected_source_revision=c57e967c4201de26cc35b06ae2ac129b44029158
+readonly expected_source_revision=ea007199f91bb907837a45dda2d6aedd9a13dc68
 readonly checkout_guidance='Use a fresh checkout of the pinned revision.'
 readonly checker_launcher='import importlib
 import importlib.machinery
@@ -50,22 +50,97 @@ runpy.run_path(
 )
 '
 
-hash_file() {
-  "$python_executable" -I -S -B - "$1" <<'PY'
-import hashlib
-import pathlib
-import sys
-
-print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())
-PY
+# Refuse a working copy that differs from the committed implementation file, so a
+# result never attributes an uncommitted edit to the commit.
+require_committed_bytes() {
+  local path=$1 working_copy=$2
+  if ! git --no-replace-objects -C "$implementation_root" cat-file blob "$implementation_revision:$path" |
+    cmp -s - "$working_copy"; then
+    printf 'implementation blob mismatch: %s\n' "$path" >&2
+    return 1
+  fi
 }
 
+# Print the SHA-256 of an implementation file's committed bytes.
+committed_file_digest() {
+  require_committed_bytes "$1" "$implementation_root/$1" || return
+  git --no-replace-objects -C "$implementation_root" cat-file blob "$implementation_revision:$1" |
+    "$python_executable" -I -S -B -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
+}
+
+# Refuse a line break here: command substitution drops a final one from the
+# printed path, which can then name another directory.
 canonicalize_path() {
   "$python_executable" -I -S -B - "$1" <<'PY'
 import pathlib
 import sys
 
-print(pathlib.Path(sys.argv[1]).resolve(strict=False))
+path = str(pathlib.Path(sys.argv[1]).resolve(strict=False))
+if "\n" in path:
+    sys.exit("result directory path must not contain a line break")
+print(path)
+PY
+}
+
+# Refuse result storage inside the checkout that encloses the source. Compare
+# filesystem identities, because a path can differ from the root only in case.
+check_result_parent() {
+  "$python_executable" -I -S -B - "$resolved_source_root" "$1" <<'PY'
+import os
+import pathlib
+import subprocess
+import sys
+
+
+def ancestry(path):
+    path = pathlib.Path(path)
+    return (path, *path.parents)
+
+
+def exists(path):
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+source, parent = sys.argv[1:]
+try:
+    protected = [os.stat(source)]
+    # Git ends the path with one line break. Any other belongs to the name.
+    reported_root = subprocess.run(
+        ["git", "-C", source, "rev-parse", "--show-toplevel"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    ).stdout[:-1]
+    if os.path.isdir(reported_root):
+        protected.append(os.stat(reported_root))
+    # Git reports no root for a damaged or distrusted checkout, and core.worktree
+    # can name another directory. Also protect each directory that holds a .git
+    # entry, from the source up to the first entry that is a repository.
+    for path in ancestry(source):
+        entry = path / ".git"
+        if not exists(entry):
+            continue
+        protected.append(path.stat())
+        # Without -C, a Git that predates --resolve-git-dir can accept any entry.
+        # Every Git that has -C also has that option, so an older one fails here.
+        if subprocess.run(
+            ["git", "-C", path, "rev-parse", "--resolve-git-dir", entry],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode == 0:
+            break
+    for path in ancestry(parent):
+        try:
+            status = path.stat()
+        except FileNotFoundError:
+            continue
+        if any(os.path.samestat(status, root) for root in protected):
+            sys.exit("result storage must be outside the checkout that encloses the synthetic source")
+except OSError:
+    sys.exit("cannot establish the result storage boundary")
 PY
 }
 
@@ -114,10 +189,18 @@ resolve_source_directory() {
     printf 'source root must name an existing directory\n' >&2
     return 2
   fi
-  if ! (CDPATH='' cd -- "$1" && pwd -P) 2>/dev/null; then
+  # The final dot keeps a line break that ends the directory name.
+  local directory
+  if ! directory=$({ CDPATH='' cd -- "$1" && pwd -P && printf .; } 2>/dev/null); then
     printf 'cannot resolve source directory\n' >&2
     return 2
   fi
+  directory=${directory%$'\n.'}
+  if [[ $directory == *$'\n'* ]]; then
+    printf 'source directory path must not contain a line break\n' >&2
+    return 2
+  fi
+  printf '%s\n' "$directory"
 }
 
 read_source_revision() {
@@ -126,7 +209,8 @@ read_source_revision() {
     printf 'cannot resolve source checkout HEAD\n' >&2
     return 1
   fi
-  if [[ $(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null) != "$source_root" ]]; then
+  # The final dot keeps a line break that ends the reported name.
+  if [[ $(git -C "$source_root" rev-parse --show-toplevel 2>/dev/null; printf .) != "$source_root"$'\n.' ]]; then
     printf 'source directory must be the Git worktree root\n' >&2
     return 1
   fi
@@ -148,7 +232,7 @@ root = pathlib.Path(sys.argv[1])
 expected = {
     "adapters/fido-custody-v1.md": "3a2a8c4262c1a1876a596f9032b71bf9c7f4e08bb786c8eb980c8d691f71ad3c",
     "adapters/fido_custody.py": "93ad77be96df82d69f79d2016dcbaa2e113e34c24097776ac3c5d318d4b87eb7",
-    "conformance/check-fido-custody.py": "b5245ecc0109cc7b9021ea59d06be07e9b7ef443bdf4a73837c84e17fa91c9d0",
+    "conformance/check-fido-custody.py": "083b63157ad2a3e79bb369de7be954a5f290eb110547a5b2bd026901c87d4395",
     "conformance/test_support.py": "53f8a6c30422031342ed47215ac5d9b91c0f1ab8d55defc306fdeb28e3cd1692",
     "sacrysty_runtime/__init__.py": "9a544524cda604a26f6451e1f81c14450d6e027487c5b6ee02401dfd24b8acf0",
     "sacrysty_runtime/process_groups.py": "024fe15f456e884b0be14060b2b08dc1a7873eecbf3a2257a9b0e86a105a4662",
@@ -239,8 +323,14 @@ select_native_cpython() {
     printf 'Python executable selection must be absolute\n' >&2
     return 2
   fi
-  if ! resolved=$(realpath -- "$requested"); then
+  # The final dot keeps a line break that ends the file name.
+  if ! resolved=$(realpath -- "$requested" && printf .); then
     printf 'Python executable selection cannot be resolved\n' >&2
+    return 2
+  fi
+  resolved=${resolved%$'\n.'}
+  if [[ $resolved == *$'\n'* ]]; then
+    printf 'Python executable path must not contain a line break\n' >&2
     return 2
   fi
   if [[ ! -f $resolved || ! -x $resolved ]]; then
@@ -287,6 +377,12 @@ main() {
     return 2
   fi
 
+  # Source and implementation checks must inspect the selected checkouts,
+  # not refs, objects, or an index substituted by the caller.
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_REPLACE_REF_BASE GIT_SHALLOW_FILE \
+    GIT_REF_STORAGE_FORMAT GIT_REFERENCE_BACKEND GIT_OBJECT_STORAGE_FORMAT
+
   local prerequisite
   for prerequisite in cmp git mkdir od realpath tr uname; do
     if ! command -v "$prerequisite" >/dev/null; then
@@ -311,14 +407,22 @@ main() {
     return 2
   fi
 
-  script_path=$(realpath -- "${BASH_SOURCE[0]}")
+  # This path begins with the implementation root, so one check covers both.
+  script_path=$(realpath -- "${BASH_SOURCE[0]}" && printf .)
+  script_path=${script_path%$'\n.'}
+  if [[ $script_path == *$'\n'* ]]; then
+    printf 'runner path must not contain a line break\n' >&2
+    return 2
+  fi
   script_directory=${script_path%/*}
   implementation_root=$(realpath -- "$script_directory/../..")
 
   resolved_source_root=$(check_source resolve_source_directory "$source_root")
 
   if [[ $result_file == */* ]]; then
+    # The prefix of a file directly under / is empty.
     result_parent=${result_file%/*}
+    result_parent=${result_parent:-/}
   else
     result_parent=.
   fi
@@ -329,19 +433,11 @@ main() {
   fi
 
   prospective_result_parent=$(canonicalize_path "$result_parent")
-  if [[ $prospective_result_parent == "$resolved_source_root" ||
-    $prospective_result_parent == "$resolved_source_root"/* ]]; then
-    printf 'result storage must be outside the synthetic source checkout\n' >&2
-    exit 1
-  fi
-  mkdir -p "$result_parent"
-  resolved_result_parent=$(cd "$result_parent" && pwd -P)
-  if [[ $resolved_result_parent == "$resolved_source_root" ||
-    $resolved_result_parent == "$resolved_source_root"/* ]]; then
-    printf 'result storage must be outside the synthetic source checkout\n' >&2
-    exit 1
-  fi
-  resolved_result_file="$resolved_result_parent/$result_name"
+  check_result_parent "$prospective_result_parent"
+  mkdir -p "$prospective_result_parent"
+  resolved_result_parent=$(cd "$prospective_result_parent" && canonicalize_path .)
+  check_result_parent "$resolved_result_parent"
+  resolved_result_file="${resolved_result_parent%/}/$result_name"
   invalidate_result_entry "$resolved_result_file"
 
   source_root=$resolved_source_root
@@ -374,19 +470,15 @@ main() {
   fi
 
   implementation_revision=$(git -C "$implementation_root" rev-parse --verify "HEAD^{commit}")
-  local runner_path=qualification/fido-custody/run-synthetic-ci.sh
-  if ! git --no-replace-objects -C "$implementation_root" cat-file blob "$implementation_revision:$runner_path" |
-    cmp -s - "$script_path"; then
-    printf 'implementation blob mismatch: %s\n' "$runner_path" >&2
-    return 1
-  fi
+  # Compare the script that is running, which can be a copy at another path.
+  require_committed_bytes qualification/fido-custody/run-synthetic-ci.sh "$script_path"
   workflow_file="$implementation_root/.github/workflows/fido-custody-qualification.yml"
   if [[ ! -f $workflow_file ]]; then
     printf 'workflow file is unavailable in the implementation checkout\n' >&2
     exit 1
   fi
-  workflow_file_digest=$(hash_file "$workflow_file")
-  preparation_digest=$(hash_file "$script_directory/preparation-2026-09-16.md")
+  workflow_file_digest=$(committed_file_digest .github/workflows/fido-custody-qualification.yml)
+  preparation_digest=$(committed_file_digest qualification/fido-custody/preparation-2026-09-16.md)
   workflow_revision=${SACRYSTY_WORKFLOW_SHA:-$implementation_revision}
   workflow_ref=${SACRYSTY_WORKFLOW_REF:-local}
   if [[ -n ${SACRYSTY_WORKFLOW_SHA:-} && $implementation_revision != "$workflow_revision" ]]; then
@@ -407,7 +499,7 @@ main() {
   optimized_exit=$?
   set -e
 
-  if check_source verify_source_checkout; then
+  if check_source read_source_revision >/dev/null && check_source verify_source_checkout; then
     clean_after=true
   else
     clean_after=false
