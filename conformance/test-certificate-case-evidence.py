@@ -1010,6 +1010,14 @@ class ReferenceFamilyTests(unittest.TestCase):
                     evidence.EvidenceValidator(schemas).validate_bundle(bundle)
                 self.assertEqual(str(caught.exception), reason)
 
+    def test_a_bundle_in_memory_keeps_the_decoded_limits(self):
+        """A bundle that nests without end is refused before anything walks it."""
+        bundle, schemas = inert_sources()
+        bundle["sources"].append(bundle["sources"])
+        with self.assertRaises(evidence.EvidenceError) as caught:
+            evidence.EvidenceValidator(schemas).validate_bundle(bundle)
+        self.assertEqual(str(caught.exception), "LIMIT_DEPTH: decoded nesting exceeds 32 levels")
+
     def test_provenance_and_lifecycle_read_only_complete_references(self):
         def artifact(bundle, schemas):
             entries = body_schema(schemas, "provenance")["entries"]["items"]["properties"]

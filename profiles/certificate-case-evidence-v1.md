@@ -52,7 +52,7 @@ both made at C and set their key's expiry at L, and the SubkeyBinding requires a
 valid embedded primary-key-binding signature. Each negative adds exactly one
 primary-issued status packet to its control, the live control of the same
 family: a DirectKey or SubkeyBinding made at U that sets the key's expiry at E,
-which keeps the `capability` of the packet it replaces and, for the
+which keeps the `capability` of the packet it supersedes and, for the
 SubkeyBinding, its embedded primary-key-binding signature; or a KeyRevocation or
 SubkeyRevocation with KeyCompromised at R. The grammar proposal says where that
 packet stands. Hard revocation has no later re-legitimation. Common

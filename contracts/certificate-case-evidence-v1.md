@@ -94,7 +94,7 @@ plan and rejects the bundle unless all of these hold:
   as a date, and `not_before` and `not_after` are null.
 
 The state at S follows. A live control's common packet sets its key's expiry at
-L, after S. An expired target's replacement packet sets its expiry at E, before
+L, after S. An expired target's superseding packet sets its expiry at E, before
 S. A hard-revoked target was revoked at R, before S, with no re-legitimation.
 
 ## Parsing and canonical bytes
@@ -231,9 +231,9 @@ repeats the common packet's `packet`, `issuer`, and `target`; its `created_at`
 is U and its `expires_at` is E. A revocation delta is a KeyRevocation or
 SubkeyRevocation with the same `issuer` and `target`, created at R with no
 expiry, and its `reason` is `hard_revocation_reason`. An expiry delta's
-`capability` is that of the common packet it replaces: `certify` for DirectKey
+`capability` is that of the common packet it supersedes: `certify` for DirectKey
 and `sign` for SubkeyBinding. It is null for controls and revocations. A
-replacement SubkeyBinding also carries the required embedded primary-key
+superseding SubkeyBinding also carries the required embedded primary-key
 binding, which `embedded_primary_key_binding` states for every row.
 `independent_other_subject: live` means only that the other subject's own
 packets are the common ones, which set its key's expiry at L; a disqualified

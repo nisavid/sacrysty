@@ -84,7 +84,7 @@ revocation itself, so that changing every constant together cannot change those.
 The [contract](../../contracts/certificate-case-evidence-v1.md#typed-references-and-bundle-joins)
 lists these rules and names what the constant alone fixes. Inspection rows carry
 `family`, `subject`, and `control`, and each `delta` carries `capability`, so
-that an expiry update visibly keeps the capability of the packet it replaces.
+that an expiry update visibly keeps the capability of the packet it supersedes.
 
 ## Direct-check limits
 

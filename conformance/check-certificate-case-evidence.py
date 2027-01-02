@@ -470,6 +470,7 @@ class EvidenceValidator:
 
     def validate_bundle(self, bundle):
         """Check an ordered bundle of authored records, without constructing material."""
+        check_decoded_limits(bundle)
         _json_value(bundle)
         if type(bundle) is not dict or set(bundle) != {"schema", "evidence_class", "sources", "records"}:
             raise EvidenceError("bundle has wrong members")
