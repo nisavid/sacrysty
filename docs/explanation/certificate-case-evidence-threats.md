@@ -43,8 +43,8 @@ their hashes establish bytes, not truth or authority.
 | Records agree only because their constants match | Do the three joins derive inspection, diagnostic, and result content from the specification, and does a locally valid change to one record fail in the join? Review the tests that change a schema and its record together. |
 | Oversized or deeply nested source exhausts the checker | Do the direct-check limits below reject before decoding, and does each test name the stage it exercises? |
 | Failure attributed to status from counts alone | Does one invocation bind inputs, arguments, raw bounded streams, exit/count grammar, source-tied diagnosis, half-open ranges, and public projection? Retain alternative-failure cases; counts remain telemetry. |
-| Static inventory promoted to trusted runtime closure | What later build and invocation receipts establish source-to-executable correspondence, backend/configuration, loads, and computed reconciliation for every trusted process/module? Static host facts do not answer this. |
-| Private content retained as public evidence | How will later allowlisted transfer and rehash precede cleanup while preserving private classification, failure retention, and disjoint roots? No declassification is selected here. |
+| Static inventory promoted to trusted runtime closure | For every trusted process and module, which later build and invocation receipts establish that the executable corresponds to its source, which backend and configuration it used, what it loaded, and that a computed comparison reconciles those loads with the inventory? Static host facts do not answer this. |
+| Private content retained as public evidence | Before a later run cleans up, how will it copy only allowlisted files to the public tree and hash the copies again, while private content stays classified as private, evidence of failures is kept, and the private and public directories do not overlap? Nothing private is reclassified as public here. |
 | Process or genesis claim inferred from source tests | Which separately authorized execution will supply outer post-exit evidence and bind actual conformance delivery to the chosen genesis model? No model or run is selected in this slice. |
 
 The accepted construction requires hard KeyCompromised revocation with no
@@ -102,8 +102,8 @@ are retained boundaries, not newly accepted risks or suppressions.
 The blocking review requirements in ADR 0007 remain open. Final owning
 security/crypto/method/schema review and normative maintainer approval must
 cover the same candidate and relevant evidence dependencies as the ordinary
-implementation review. No new provider setup, probe, transfer, replay, or
-cleanup is authorized by this draft.
+implementation review. This draft authorizes no new provider setup or probe, and
+no transfer, replay, or cleanup of evidence.
 
 The implementation packet must not depend on its own later review. An inert
 source-check receipt cannot stand in for build, construction, observation,

@@ -38,15 +38,19 @@ authored inert fixtures in `fixtures/certificate-case-evidence/`, and focused
 validation and tests in `conformance/check-certificate-case-evidence.py` and
 `conformance/test-certificate-case-evidence.py`. Final family shapes and joins
 require their owning review. The existing public-record envelope and
-`signing-result` v1 remain unchanged.
+`signing-result` v1 remain unchanged. The
+[threat questions](../explanation/certificate-case-evidence-threats.md) and the
+[compatibility proposal](../explanation/certificate-case-evidence-compatibility.md)
+belong to this candidate.
 
 ## Accepted direction retained
 
-The owner selected a reusable Sacrysty validity rule plus tool observations;
-expiry and revocation separately; certificate and signing-subkey status
-separately; hard revocation without re-legitimation; and repository retention
-of reviewed builder source and its complete lock. Signing capability applies
-only to the actual signing key. The bounded input/time plan and rule are fixed:
+The maintainer selected a reusable Sacrysty validity rule plus tool
+observations; expiry and revocation separately; certificate and signing-subkey
+status separately; hard revocation without re-legitimation; and repository
+retention of reviewed builder source and its complete lock. Signing capability
+applies only to the actual signing key. The bounded input/time plan and rule
+are fixed:
 
 Verification must satisfy the existing exact-byte/supplied-certificate contract
 and succeed in sqv. At embedded signature time the certificate and actual
@@ -73,12 +77,10 @@ Each schema owns the shape of its own record. The bundle check owns agreement
 between records: it derives the complete inspection rows, the diagnostic
 projection, and the result rows from the specification, and rejects with
 `JOIN_INSPECTION_SPECIFICATION`, `JOIN_DIAGNOSTIC_SPECIFICATION`, or
-`JOIN_RESULT_SPECIFICATION`. Inspection rows add `family`, `subject`, and
-`control`, and each `delta` adds `capability`, so that an expiry update
-visibly keeps the capability of the packet it replaces.
-
-Constants in separate schemas can agree today without anything that keeps them
-equal.
+`JOIN_RESULT_SPECIFICATION`. It does this because constants in separate schemas
+can agree today without anything that keeps them equal. Inspection rows carry
+`family`, `subject`, and `control`, and each `delta` carries `capability`, so
+that an expiry update visibly keeps the capability of the packet it replaces.
 
 ## Direct-check limits
 
@@ -114,9 +116,9 @@ report that any check ran.
 
 Builds, dependency fetching or lock generation, material generation, signing,
 sqv verification, six-case/process/cleanup execution, genesis, admission,
-qualification, settings, and publication remain held. Entries in the shared
-indexes and registries, the cases manifest, and the conformance entrypoint are
-left to a later integration change. The reserved
+qualification, settings, and publication are not permitted yet. Entries in the
+shared indexes and registries, the cases manifest, and the conformance
+entrypoint are left to a later integration change. The reserved
 `revoked-or-expired-certificate` umbrella row retains no expected/evidence
 fields, and `support_commitment` remains `none`.
 
@@ -125,25 +127,26 @@ fields, and `support_commitment` remains `none`.
 All nine requirements remain open. Source tests may supply review inputs; they
 do not clear these requirements or accept their semantics.
 
-| Requirement | Required consumer and remaining evidence |
+| Requirement | What closes it |
 | --- | --- |
-| Exact hashable grammar | Producer, validator, implementation/evidence review consume exact schemas, canonical bodies, typed references, and positive/negative grammar tests. |
-| Acyclic identity/review lifecycle | Lifecycle consumers through publication consume backward references and tests against self/forward references, review-of-self, and admission mutation. |
-| Source semantic joins | Implementation acceptance consumes synchronized producer, validator, profile, registry, manifest, tests, documents, actual maintainer decision, and authorized source receipts. |
-| Packet/construction joins | Inspector, validator, and owning review consume exact equations and inert negative tests; actual material and observation review follows later. |
-| Build/runtime closure | Later evidence review consumes observed build correspondence and per-invocation closure for every trusted executable/interpreter/module. |
-| Joined diagnostics | Validator and later evidence review consume source-tied diagnostic grammars, bounded half-open ranges, one invocation chain, and alternative-failure tests. |
-| Caps, environment, retention | Later process and outer-delivery review consume maintained limits and success/failure/cleanup evidence; authored tests alone supply no runtime claim. |
-| Genesis execution binding | Genesis/evidence review consumes a separately reviewed execution model, source/command joins, tests, and actual conformance delivery. |
-| Literal provenance | Procedure consumption and review consume exact identities, roles, classifications, aliases, and equality/omission tests without private declassification. |
+| Exact hashable grammar | Closed when the producer, the validator, and the implementation and evidence reviews all use the exact schemas, canonical record bytes, typed references, and grammar tests with both valid and invalid records. |
+| Acyclic identity/review lifecycle | Closed when the consumers in the lifecycle, through publication, use backward references and tests against self-references, forward references, a review that reviews itself, and admission mutation. |
+| Source semantic joins | Closed when acceptance of the implementation uses a producer, validator, profile, registry, manifest, tests, and documents that agree with one another, the maintainer's actual decision, and authorized source receipts. |
+| Packet/construction joins | Closed when the inspector, the validator, and the owning review all use the exact equations and the inert negative tests; the review of actual material and observations follows later. |
+| Build/runtime closure | Closed when the later evidence review uses, for every trusted executable, interpreter, and module, observed evidence that its build corresponds to its source and, for each invocation, the complete set of what it loaded. |
+| Joined diagnostics | Closed when the validator and the later evidence review use diagnostic grammars tied to their upstream source, bounded half-open ranges, one chain of evidence that ties an invocation's inputs, output, and diagnosis together, and tests of failures caused by something other than the case's status. |
+| Caps, environment, retention | Closed when the later reviews of the process and of its outer delivery use the maintained limits and evidence of success, failure, and cleanup; authored tests alone support no claim about a run. |
+| Genesis execution binding | Closed when the genesis and evidence reviews use a separately reviewed execution model, joins between source and commands, tests, and what the conformance run actually delivered. |
+| Literal provenance | Closed when the use and the review of the procedures both rely on exact identities, roles, classifications, and aliases, and on tests for equality and omissions, without reclassifying private material as public. |
 
 ## Completion and consumer invocation
 
 Before any dependent work, read the inputs this candidate rests on, at the
 revisions named in `conformance/certificate-case-builder/source-inputs.json`,
 together with this record, the contract, and the current reviews of the exact
-candidate revision. Record which revision of each was used. A changed input
-renews the affected review. This candidate installs no shared procedure.
+candidate revision. Record which revision of each was used. The owning issue
+records which reviews are complete. A changed input renews the affected review.
+This candidate adds no operating procedure to `docs/agents/`.
 
 The implementation packet precedes its review and acceptance; later
 consumption, authority, execution delivery, genesis completion, evidence

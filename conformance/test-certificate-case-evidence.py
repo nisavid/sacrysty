@@ -91,19 +91,6 @@ class RecordTests(unittest.TestCase):
         bundle, validator = self.bundle_and_validator()
         self.assertEqual(validator.validate_bundle(bundle), 6)
 
-    def test_reference_byte_length_must_match_the_earlier_body(self):
-        bundle, validator = self.bundle_and_validator()
-        bundle["records"][1]["record"]["body"]["specification"]["bytes"] += 1
-        with self.assertRaisesRegex(evidence.EvidenceError, "reference bytes"):
-            validator.validate_bundle(bundle)
-
-    def test_diagnostic_span_cannot_extend_beyond_authored_utf8(self):
-        bundle, validator = self.bundle_and_validator()
-        sample = bundle["records"][2]["record"]["body"]["samples"][0]
-        sample["spans"][0]["end"] = 999
-        with self.assertRaisesRegex(evidence.EvidenceError, "span"):
-            validator.validate_bundle(bundle)
-
     def test_provenance_classification_must_match_the_referenced_family(self):
         bundle, validator = self.bundle_and_validator()
         bundle["records"][4]["record"]["body"]["entries"][0]["classification"] = "inert-source-proposal"
@@ -133,11 +120,13 @@ class RecordTests(unittest.TestCase):
             evidence.canonical_bytes({"sample": 1.5})
 
     def test_schema_identity_cannot_disagree_with_its_versioned_family(self):
-        bundle, validator = self.bundle_and_validator()
-        schemas = copy.deepcopy(validator.schemas)
-        schemas["diagnostic"]["$id"] = "io.example.other/v1"
-        with self.assertRaisesRegex(evidence.EvidenceError, "schema identity"):
-            evidence.EvidenceValidator(schemas)
+        address = SchemaSourceTests.ADDRESS
+        for value in ("io.nisavid.sacrysty.certificate-case-diagnostic/v1",
+                      address + "result/v1", address + "diagnostic/v1/"):
+            _bundle, schemas = inert_sources()
+            schemas["diagnostic"]["$id"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(evidence.EvidenceError, "schema identity"):
+                evidence.EvidenceValidator(schemas)
 
     def test_provenance_alias_cannot_be_reused_as_a_later_artifact(self):
         bundle, validator = self.bundle_and_validator()
@@ -151,6 +140,7 @@ class RecordTests(unittest.TestCase):
                 (b'{"x":Infinity}', "non-integer JSON number: Infinity$"),
                 (b'{"x":1.0}', r"non-integer JSON number: 1\.0$"),
                 (b'{"x":9007199254740992}', "JSON integer outside exact safe domain$"),
+                (b'{"x":-9007199254740992}', "JSON integer outside exact safe domain$"),
                 (b'{"x":"\\ud800"}', "unpaired surrogate in JSON string$"),
                 (b'{"nested":{"x":1,"x":2}}', "duplicate member: x$"),
                 (b'{"x":1} trailing', "Extra data"),
@@ -159,7 +149,7 @@ class RecordTests(unittest.TestCase):
                 evidence.load_record(raw)
 
     def test_canonical_bytes_round_trip_valid_unicode_without_normalization(self):
-        value = {"composed": "é", "decomposed": "e\u0301", "negative": -1, "flag": True}
+        value = {"composed": "é", "decomposed": "e\u0301", "lowest": -9007199254740991, "flag": True}
         self.assertEqual(evidence.load_record(evidence.canonical_bytes(value)), value)
 
     def test_every_family_is_closed_and_requires_the_inert_marker(self):
@@ -229,10 +219,13 @@ class RecordTests(unittest.TestCase):
                 validator.validate_document(record)
 
     def test_reference_fields_must_equal_their_earlier_target(self):
-        """Only a provenance artifact may name any family, so only there can family differ."""
+        """Only a provenance artifact may name any family, so only there can family differ.
+
+        The specification has 4295 bytes; the wrong length here is one more.
+        """
         for family, field, value, reason in (
                 ("inspection", "sha256", "0" * 64, "reference sha256 differs from frozen body"),
-                ("inspection", "bytes", 1, "reference bytes differs from frozen body"),
+                ("inspection", "bytes", 4296, "reference bytes differs from frozen body"),
                 ("provenance", "family", "inspection", "reference family differs from frozen body"),
                 ("inspection", "identity", "inspection", "reference is not backward to an available artifact"),
                 ("inspection", "identity", "result", "reference is not backward to an available artifact")):
@@ -281,6 +274,13 @@ class RecordTests(unittest.TestCase):
                 with self.assertRaises(evidence.EvidenceError) as caught:
                     validator.validate_bundle(bundle)
                 self.assertEqual(str(caught.exception), reason)
+        bundle, validator = self.bundle_and_validator()
+        sample = body(bundle, "diagnostic")["samples"][-1]
+        sample["spans"][0]["end"] = len(sample["text"].encode("utf-8")) + 1
+        with self.subTest(span="past the end of the last sample"):
+            with self.assertRaises(evidence.EvidenceError) as caught:
+                validator.validate_bundle(bundle)
+            self.assertEqual(str(caught.exception), outside)
 
     def test_provenance_rejects_omissions_duplicates_and_colliding_aliases(self):
         for action in ("omission", "duplicate", "role", "alias"):
@@ -296,6 +296,20 @@ class RecordTests(unittest.TestCase):
                 entries[0]["aliases"] = ["result"]
             with self.subTest(action=action), self.assertRaises(evidence.EvidenceError):
                 validator.validate_bundle(bundle)
+
+    def test_provenance_comes_before_every_lifecycle_record(self):
+        """Provenance lists the lifecycle record, so only their order is wrong."""
+        bundle, validator = self.bundle_and_validator()
+        provenance, lifecycle = bundle["records"][4:]
+        provenance["record"]["body"]["entries"].append({
+            "artifact": {"identity": lifecycle["identity"], "family": "lifecycle", "bytes": 0, "sha256": ""},
+            "classification": "inert-source-proposal", "roles": ["procedure"], "aliases": []})
+        bundle["records"][4:] = [lifecycle, provenance]
+        rehash(bundle)
+        with self.assertRaises(evidence.EvidenceError) as caught:
+            validator.validate_bundle(bundle)
+        self.assertEqual(str(caught.exception), "provenance must follow all four construction-record families"
+                                                " and come before every lifecycle record")
 
     def test_complete_inert_lifecycle_is_backward_but_accepts_no_authority(self):
         bundle, validator = self.bundle_and_validator()
@@ -365,6 +379,8 @@ class SchemaSourceTests(unittest.TestCase):
                        {"$ref": "#/$defs/identity"},
                        {"$ref": accepted.replace("sacrysty.nisavid.io", "schemas.example")},
                        {"$ref": "file:///schemas/certificate-case-definitions/v1#/$defs/identity"},
+                       {"$ref": "x" + accepted},
+                       {"$ref": "https://sacrysty.nisavid.io/schemas/other/v1#/$defs/identity"},
                        {"$ref": accepted, "type": "string"}):
             with self.subTest(schema=schema):
                 self.assert_refuses("name", schema, "only closed local definition references are supported")
@@ -481,7 +497,7 @@ class TimeEquationTests(unittest.TestCase):
     def test_an_instant_is_read_alike_on_every_python_version(self):
         self.assertEqual(evidence._instant("0999-12-14T00:00:00Z"), datetime(999, 12, 14))
         for value in ("\uff12026-09-01T00:00:00Z", "2026-09-01T00:00:00Z\n",
-                      "0000-09-01T00:00:00Z", "2026-09-01T00:00:60Z"):
+                      "0000-09-01T00:00:00Z", "2026-09-01T00:00:60Z", "2026-09-01T24:00:00Z"):
             with self.subTest(value=value), self.assertRaisesRegex(evidence.EvidenceError, "whole-second UTC"):
                 evidence._instant(value)
 
@@ -913,27 +929,33 @@ class WholePipelineLimitTests(PipelineTestCase):
 class CommandTests(PipelineTestCase):
     def run_command(self, name, raw):
         path = self.directory / name
-        path.write_bytes(raw)
+        if raw is not None:
+            path.write_bytes(raw)
         with contextlib.redirect_stdout(io.StringIO()) as stdout, \
                 contextlib.redirect_stderr(io.StringIO()) as stderr:
             status = evidence.main([str(path)])
         return status, stdout.getvalue(), stderr.getvalue()
 
     def test_success_prints_one_record_and_reads_the_repository_schemas(self):
-        """Unusable schema files lie beside the bundle, where nothing may read them."""
+        """Unusable schema files lie beside the bundle, in the working directory, where nothing may read them."""
         for folder in (self.directory, self.directory / "conformance/certificate-case-builder/schemas"):
             folder.mkdir(parents=True, exist_ok=True)
             for path in SCHEMAS.glob("*.json"):
                 (folder / path.name).write_bytes(b"[]")
+        with contextlib.chdir(self.directory):
+            outcome = self.run_command("bundle.json", FIXTURE.read_bytes())
         self.assertEqual(
-            self.run_command("bundle.json", FIXTURE.read_bytes()),
-            (0, '{"cryptographic_observation": false, "evidence_class": "inert-source-proposal",'
-                ' "inert_documents": 6}\n', ""))
+            outcome, (0, '{"cryptographic_observation": false, "evidence_class": "inert-source-proposal",'
+                         ' "inert_documents": 6}\n', ""))
 
     def test_rejection_is_one_short_line_of_printable_ascii(self):
+        """A reason is escaped first and then cut, so a long one fills exactly 200 characters."""
         key = b'"\\u001b[2J\\r\\n\xc3\xa9"'
+        escapes = b'"' + b"\\u001b" * 300 + b'"'
         for name, raw, reason in (
+                ("missing.json", None, "[Errno 2] No such file or directory: "),
                 ("depth.json", b"[" * 33, "LIMIT_DEPTH: "),
+                ("escapes.json", b"{" + escapes + b":0," + escapes + b":0}", "duplicate member: \\x1b\\x1b"),
                 ("key.json", b"{" + key + b":0," + key + b":0}", "duplicate member: \\x1b[2J\\r\\n\\xe9"),
                 ("number.json", b"1." + b"1" * 300000, "non-integer JSON number: 1.1"),
                 ("name\x1b[2J.json", b" " * 1048577, "LIMIT_INPUT_BYTES: name\\x1b[2J.json")):
@@ -941,7 +963,10 @@ class CommandTests(PipelineTestCase):
                 status, stdout, stderr = self.run_command(name, raw)
                 self.assertEqual((status, stdout), (1, ""))
                 self.assertTrue(stderr.startswith("invalid inert record: " + reason), stderr[:300])
-                self.assertLessEqual(len(stderr), len("invalid inert record: ") + 200 + 1)
+                limit = len("invalid inert record: ") + 200 + 1
+                self.assertLessEqual(len(stderr), limit)
+                if name in ("escapes.json", "number.json"):
+                    self.assertEqual(len(stderr), limit)
                 self.assertRegex(stderr, r"\A[ -~]+\n\Z")
 
 

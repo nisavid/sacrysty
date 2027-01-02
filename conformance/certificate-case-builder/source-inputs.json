@@ -98,7 +98,7 @@
       "bytes": 1422,
       "sha256": "8fa0a3030c3786b7a4c5bf3c18d282dace5dfd7f7b769be0e22579cc86ee15f0",
       "classification": "public-source",
-      "role": "approved file/text policy check",
+      "role": "file/text policy check",
       "url": "https://github.com/nisavid/sacrysty/blob/babd4ddca440a27351531a7c5eb2416adb4a76f0/scripts/check-repository.sh"
     },
     {

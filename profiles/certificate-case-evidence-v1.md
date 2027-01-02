@@ -49,21 +49,21 @@ detached and binary, made by the subkey at S with SHA-512. In
 `common_control_lifetimes`, the primary's DirectKey and the SubkeyBinding both
 run from C through L, and the SubkeyBinding requires a valid embedded
 primary-key-binding signature. Each negative adds exactly one primary-issued
-status packet to its control: a DirectKey or SubkeyBinding expiry update at U
-ending at E, which keeps the `capability` of the packet it replaces and, for
-the SubkeyBinding, its embedded primary-key-binding signature; or a
-KeyRevocation or SubkeyRevocation with KeyCompromised at R. Hard revocation has
-no later re-legitimation. Common packets, payload, and signature must remain
-equal; the other subject's independent metadata remains live. These are
-construction requirements, not observed packet or key data. The specification
-schema defines the fields, and the grammar proposal states the equations and
-joins that hold them together.
+status packet to its control, the live control of the same family: a DirectKey
+or SubkeyBinding expiry update at U ending at E, which keeps the `capability`
+of the packet it replaces and, for the SubkeyBinding, its embedded
+primary-key-binding signature; or a KeyRevocation or SubkeyRevocation with
+KeyCompromised at R. Hard revocation has no later re-legitimation. Common
+packets, payload, and signature must remain equal; the other subject's
+independent metadata remains live. These are construction requirements, not
+observed packet or key data. The specification schema defines the fields, and
+the grammar proposal states the equations and joins that hold them together.
 
 The authored bundle in `fixtures/certificate-case-evidence/` contains no
 OpenPGP material. Its diagnostic text is an inert example without an accepted
-upstream rule binding. The retained source-only test seam checks the proposed
-record grammar and joins; it cannot establish the proposed exits or a target
-status rejection by sqv.
+upstream rule binding. The two source-only commands in the grammar proposal
+check the proposed record grammar and joins; they cannot establish the proposed
+exits or a target status rejection by sqv.
 
 Keep signing-result v1 and `profiles/signing-v1.md` unchanged. Keep the
 `revoked-or-expired-certificate` umbrella in `fixtures/cases-v1.toml` reserved,

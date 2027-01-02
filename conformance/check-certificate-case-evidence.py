@@ -466,7 +466,8 @@ class EvidenceValidator:
             elif family == "provenance":
                 body = entry["record"]["body"]
                 if seen != {"specification", "inspection", "diagnostic", "result"}:
-                    raise EvidenceError("provenance must follow all four construction-record families")
+                    raise EvidenceError("provenance must follow all four construction-record families"
+                                        " and come before every lifecycle record")
                 names, aliases = set(), set()
                 for item in body["entries"]:
                     reference = item["artifact"]

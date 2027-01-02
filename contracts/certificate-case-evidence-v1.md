@@ -6,10 +6,10 @@ wire behavior, admit the reserved fixture, or accept an implementation. The
 owning work is [Complete the certificate-case construction source and review](https://github.com/nisavid/sacrysty/issues/40),
 which returns to [Establish Sacrysty's immutable public genesis](https://github.com/nisavid/sacrysty/issues/3).
 The signing-profile decision is in [Extract the reusable signing and verification profile](https://github.com/nisavid/sacrysty/issues/13).
-ADR 0007, technical/threat review, compatibility review, and explicit final
-normative maintainer approval remain pending. The broader source outcome is
-incomplete: no builder, complete lock, constructed material, or observed
-cryptographic result is supplied.
+[ADR 0007](../docs/adr/0007-certificate-case-evidence.md), technical/threat
+review, compatibility review, and explicit final normative maintainer approval
+remain pending. The broader source outcome is incomplete: no builder, complete
+lock, constructed material, or observed cryptographic result is supplied.
 
 ## Source and record identities
 
@@ -64,8 +64,17 @@ or duration that appears in more than one member. The `observation` value
 `required-not-observed` means that a later inspection must establish the
 subkey-issued cross-signature; this source has not observed one.
 
-For the specification record, the checker derives the time plan and rejects
-the bundle unless all of these hold:
+On `primary_direct_key`, `subkey_binding`, and an expiry `delta`, `expires_at`
+is when the key expires (the Key Expiration Time subpacket), not when that
+packet's own signature expires.
+
+The specification's `decisions` member records the maintainer's eight choices in
+the words of the options chosen. The checker compares the text and gives it no
+other meaning.
+
+The [profile](../profiles/certificate-case-evidence-v1.md) says what each time
+letter stands for. For the specification record, the checker derives the time
+plan and rejects the bundle unless all of these hold:
 
 - C < U < E, E = R, and R < S < T < L.
 - E − C is 345600 seconds and L − C is 1641600 seconds, and
@@ -190,11 +199,15 @@ Each inspection row holds `case_id`, `family`, `subject`, `control`,
 inspection schema fixes the six rows as one constant. That constant is no
 second authority: the join derives every row from the specification and rejects
 a difference. A `delta` holds `packet`, `issuer`, `target`, `created_at`,
-`expires_at`, `capability`, `reason`, and `added_packet_count`. An expiry
-delta's `capability` is that of the common packet it replaces: `certify` for
-DirectKey and `sign` for SubkeyBinding. It is null for controls and
-revocations. A replacement SubkeyBinding also carries the required embedded
-primary-key binding, which `embedded_primary_key_binding` states for every row.
+`expires_at`, `capability`, `reason`, and `added_packet_count`. An expiry delta
+repeats the common packet's `packet`, `issuer`, and `target`; its `created_at`
+is U and its `expires_at` is E. A revocation delta is a KeyRevocation or
+SubkeyRevocation with the same `issuer` and `target`, created at R with no
+expiry, and its `reason` is `hard_revocation_reason`. An expiry delta's
+`capability` is that of the common packet it replaces: `certify` for DirectKey
+and `sign` for SubkeyBinding. It is null for controls and revocations. A
+replacement SubkeyBinding also carries the required embedded primary-key
+binding, which `embedded_primary_key_binding` states for every row.
 `independent_other_subject: live` means only that the other subject's own
 metadata follows its common C-through-L status; a disqualified certificate can
 still make its subkey unusable.
@@ -210,13 +223,14 @@ remain telemetry;
 `rule_binding: pending-owning-review` and false observed-stream/verification
 flags cannot be promoted into a measured result or an actual sqv diagnosis.
 
-Provenance follows the four construction-record families and covers exactly
-all earlier artifacts. Artifact references, classification, distinct roles,
-and distinct alias names are checked. Public text remains public-source;
-record examples remain inert-source-proposal. Aliases are annotations, not
-additional reference targets; they cannot reuse an existing or later wrapper
-identity. No private material is included. This fixture provenance is an inert
-example, not an inventory of the implementation.
+Provenance follows the four construction-record families, comes before every
+lifecycle record, and covers exactly all earlier artifacts. Artifact
+references, classification, distinct roles, and distinct alias names are
+checked. Public text remains public-source; record examples remain
+inert-source-proposal. Aliases are annotations, not additional reference
+targets; they cannot reuse an existing or later wrapper identity. No private
+material is included. This fixture provenance is an inert example, not an
+inventory of the implementation.
 
 ## Inert lifecycle ordering
 
@@ -230,11 +244,11 @@ an earlier immutable stage. All are still inert: `decision: not-accepted` and
 real lifecycle artifact.
 
 The genesis delivery model stays unresolved. The ordering places its future
-completion after post-exit delivery but chooses neither a bound-delivery
-producer nor a prior-delivery verifier and invokes no genesis command. Real
-review, acceptance, authority, admission, and publication record semantics
-remain later owning work. The fixture has only an inert implementation-packet
-node; tests build later inert nodes in memory.
+completion after post-exit delivery, but it does not choose what produces or
+verifies that delivery, and it invokes no genesis command. Real review,
+acceptance, authority, admission, and publication record semantics remain later
+owning work. The fixture has only an inert implementation-packet node; tests
+build later inert nodes in memory.
 
 ## Source checks and remaining work
 
@@ -249,12 +263,14 @@ time, record-to-record, range, classification, and lifecycle constraints.
 The explicit source-only commands are:
 
 ```sh
-python -B conformance/test-certificate-case-evidence.py
-python -B conformance/check-certificate-case-evidence.py fixtures/certificate-case-evidence/inert-bundle-v1.json
+python3 -B conformance/test-certificate-case-evidence.py
+python3 -B conformance/check-certificate-case-evidence.py fixtures/certificate-case-evidence/inert-bundle-v1.json
 ```
 
-A rejection prints one line to standard error, `invalid inert record: ` and the
-reason in printable ASCII, cut to 200 characters, and exits 1.
+Success prints one JSON line with the evidence class, the record count, and
+`cryptographic_observation: false`, and exits 0. A rejection prints one line to
+standard error, `invalid inert record: ` and the reason in printable ASCII, cut
+to 200 characters, and exits 1.
 
 Read the complete source and its imports before running these commands. They
 read local schema and authored text/JSON; the tests also write inert JSON to a
