@@ -33,6 +33,12 @@ The next builder proposal must decide, or list as open:
    on the same candidate, followed by separate build/material/runtime gates.
 6. The OpenPGP key version of both families. RFC 9580 defines version 4 and
    version 6 keys, and this candidate chooses neither.
+7. The lowest library version that any build may use. The source commit above
+   is release 2.4.0. Seven vulnerabilities published since then affect it,
+   RUSTSEC-2026-0609 to RUSTSEC-2026-0615. Release 2.5.0 fixes six of them, and
+   [RUSTSEC-2026-0610](https://rustsec.org/advisories/RUSTSEC-2026-0610.html)
+   gives 2.6.0 as the first fixed release. That commit grounds the construction
+   only: no build may use it or any release without all seven fixes.
 
 Cargo resolution, dependency fetch and lock generation are not permitted yet.
 Preparing this proposal does not permit them. If a complete lock cannot be
