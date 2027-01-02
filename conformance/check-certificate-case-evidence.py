@@ -32,6 +32,13 @@ OUTCOME_MEMBERS = ("proposed_outcome", "proposed_exit", "proposed_good", "propos
 LIVE_OUTCOME = ["verify", 0, 1, 1, 1]
 REJECTED_OUTCOME = ["target-status-rejection", 1, 0, 1, 1]
 EXPIRY_SECONDS = {"E": 345600, "L": 1641600}
+DEFINITION_BASE = SCHEMA_BASE + "definitions/v1#/$defs/"
+VALUE_TYPES = {"object": dict, "array": list, "string": str, "integer": int}
+# The closed schema subset: each keyword with the type of its setting (None: checked apart).
+KEYWORD_SETTINGS = {"$id": str, "$schema": str, "$defs": dict, "$ref": str, "const": None, "enum": list,
+                    "type": str, "properties": dict, "required": list, "additionalProperties": None,
+                    "items": None, "minItems": int, "maxItems": int, "pattern": str,
+                    "minimum": int, "maximum": int}
 # Each of these schema keywords takes effect only beside its own type.
 KEYWORD_TYPES = {"properties": "object", "required": "object", "additionalProperties": "object",
                  "items": "array", "minItems": "array", "maxItems": "array",
@@ -326,6 +333,7 @@ class EvidenceValidator:
             raise SchemaFault("exactly the seven local schemas are required")
         self.schemas = schemas
         for family, schema in schemas.items():
+            self._check_schema(schema, family)
             if schema.get("$id") != SCHEMA_BASE + family + "/v1":
                 raise SchemaFault("schema identity differs from versioned family")
             if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
@@ -333,35 +341,65 @@ class EvidenceValidator:
         if schemas["lifecycle"]["properties"]["body"]["properties"]["stage"]["enum"] != list(STAGES):
             raise SchemaFault("lifecycle schema stages differ from the checker's order")
 
-    def _check(self, value, schema, location):
-        supported = {"$id", "$schema", "$defs", "$ref", "const", "enum", "type", *KEYWORD_TYPES}
-        if set(schema) - supported:
-            raise SchemaFault(f"{location}: unsupported schema keyword")
+    def _check_schema(self, schema, location, references=()):
+        """Refuse a schema outside the closed subset, also where no bundle would reach it."""
+        if type(schema) is not dict:
+            raise SchemaFault(f"{location}: schema must be an object")
+        for keyword, setting in schema.items():
+            if keyword not in KEYWORD_SETTINGS:
+                raise SchemaFault(f"{location}: unsupported schema keyword")
+            if KEYWORD_SETTINGS[keyword] not in (None, type(setting)):
+                raise SchemaFault(f"{location}: schema keyword has a setting of the wrong type")
         if "$ref" in schema:
-            prefix = SCHEMA_BASE + "definitions/v1#/$defs/"
             reference = schema["$ref"]
-            if set(schema) != {"$ref"} or not reference.startswith(prefix):
+            if set(schema) != {"$ref"} or not reference.startswith(DEFINITION_BASE):
                 raise SchemaFault(f"{location}: only closed local definition references are supported")
-            name = reference[len(prefix):]
+            name = reference[len(DEFINITION_BASE):]
+            if name in references:
+                raise SchemaFault(f"{location}: definition {name} refers to itself")
             definition = self.schemas["definitions"].get("$defs", {}).get(name)
             if definition is None:
                 raise SchemaFault(f"{location}: unknown definition {name}")
-            return self._check(value, definition, location)
+            self._check_schema(definition, location, (*references, name))
+            return
         kind = schema.get("type")
         if any(KEYWORD_TYPES.get(keyword, kind) != kind for keyword in schema):
             raise SchemaFault(f"{location}: schema keyword does not apply to its type")
+        if kind is not None and kind not in VALUE_TYPES:
+            raise SchemaFault(f"{location}: unsupported schema type")
+        if kind == "object":
+            if schema.get("additionalProperties") is not False:
+                raise SchemaFault(f"{location}: object schema must be closed")
+            properties = schema.get("properties", {})
+            if any(name not in list(properties) for name in schema.get("required", [])):
+                raise SchemaFault(f"{location}: required member is not a property")
+            for name, member in properties.items():
+                self._check_schema(member, f"{location}/{name}")
+        elif kind == "array":
+            if "items" not in schema:
+                raise SchemaFault(f"{location}: array schema must describe its items")
+            self._check_schema(schema["items"], location + "/items")
+        elif "pattern" in schema:
+            try:
+                re.compile(schema["pattern"])
+            except re.error as error:
+                raise SchemaFault(f"{location}: pattern does not compile") from error
+        for name, definition in schema.get("$defs", {}).items():
+            self._check_schema(definition, f"{location}/$defs/{name}", (name,))
+
+    def _check(self, value, schema, location):
+        """Judge one value by a schema that `_check_schema` has accepted."""
+        if "$ref" in schema:
+            schema = self.schemas["definitions"]["$defs"][schema["$ref"][len(DEFINITION_BASE):]]
+            return self._check(value, schema, location)
+        kind = schema.get("type")
         if "const" in schema and canonical_bytes(value) != canonical_bytes(schema["const"]):
             raise EvidenceError(f"{location}: fixed contract value differs")
         if "enum" in schema and not any(canonical_bytes(value) == canonical_bytes(v) for v in schema["enum"]):
             raise EvidenceError(f"{location}: value outside closed domain")
-        types = {"object": dict, "array": list, "string": str, "integer": int}
-        if kind is not None and kind not in types:
-            raise SchemaFault(f"{location}: unsupported schema type")
-        if kind is not None and type(value) is not types[kind]:
+        if kind is not None and type(value) is not VALUE_TYPES[kind]:
             raise EvidenceError(f"{location}: expected {kind}")
         if kind == "object":
-            if schema.get("additionalProperties") is not False:
-                raise SchemaFault(f"{location}: object schema must be closed")
             properties = schema.get("properties", {})
             if set(schema.get("required", [])) - value.keys():
                 raise EvidenceError(f"{location}: required member missing")
@@ -553,7 +591,7 @@ def _report(prefix, reason):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, add_help=False)
     parser.add_argument("bundle", type=Path, help="authored inert bundle JSON; no crypto input")
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parent.parent

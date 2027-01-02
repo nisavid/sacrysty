@@ -435,10 +435,12 @@ class SchemaSourceTests(unittest.TestCase):
 
     ADDRESS = "https://sacrysty.nisavid.io/schemas/certificate-case-"
 
-    def assert_refuses(self, value, schema, reason, error=evidence.SchemaFault):
-        _bundle, schemas = inert_sources()
-        with self.assertRaises(error) as caught:
-            evidence.EvidenceValidator(schemas)._check(value, schema, "here")
+    def validator(self):
+        return evidence.EvidenceValidator(inert_sources()[1])
+
+    def assert_fault(self, schema, reason):
+        with self.assertRaises(evidence.SchemaFault) as caught:
+            self.validator()._check_schema(schema, "here")
         self.assertEqual(str(caught.exception), "here: " + reason)
 
     def test_each_schema_has_its_exact_address(self):
@@ -449,9 +451,9 @@ class SchemaSourceTests(unittest.TestCase):
                            "result", "provenance", "lifecycle")})
 
     def test_only_the_definitions_address_is_a_reference(self):
-        _bundle, schemas = inert_sources()
         accepted = self.ADDRESS + "definitions/v1#/$defs/identity"
-        evidence.EvidenceValidator(schemas)._check("name", {"$ref": accepted}, "here")
+        self.validator()._check_schema({"$ref": accepted}, "here")
+        self.validator()._check("name", {"$ref": accepted}, "here")
         for schema in ({"$ref": "definitions-v1.schema.json#/$defs/identity"},
                        {"$ref": "#/$defs/identity"},
                        {"$ref": accepted.replace("sacrysty.nisavid.io", "schemas.example")},
@@ -460,7 +462,7 @@ class SchemaSourceTests(unittest.TestCase):
                        {"$ref": "https://sacrysty.nisavid.io/schemas/other/v1#/$defs/identity"},
                        {"$ref": accepted, "type": "string"}):
             with self.subTest(schema=schema):
-                self.assert_refuses("name", schema, "only closed local definition references are supported")
+                self.assert_fault(schema, "only closed local definition references are supported")
 
     def test_every_definition_is_used_and_identity_is_spelled_once(self):
         _bundle, schemas = inert_sources()
@@ -471,40 +473,85 @@ class SchemaSourceTests(unittest.TestCase):
         self.assertEqual(text.count(json.dumps(definitions["identity"]["pattern"])), 1)
 
     def test_a_keyword_that_its_type_does_not_enforce_is_refused(self):
-        values = {"object": {}, "array": [], "string": "a", "integer": 1}
-        for kind, other, keywords in (
-                ("object", "string", {"properties": {}, "required": [], "additionalProperties": False}),
-                ("array", "object", {"items": {"type": "string"}, "minItems": 0, "maxItems": 1}),
-                ("string", "integer", {"pattern": "a"}),
-                ("integer", "string", {"minimum": 0, "maximum": 1})):
+        for other, keywords in (
+                ("string", {"properties": {}, "required": [], "additionalProperties": False}),
+                ("object", {"items": {"type": "string"}, "minItems": 0, "maxItems": 1}),
+                ("integer", {"pattern": "a"}),
+                ("string", {"minimum": 0, "maximum": 1})):
             for keyword, setting in keywords.items():
                 with self.subTest(keyword=keyword):
                     reason = "schema keyword does not apply to its type"
-                    self.assert_refuses(values[kind], {keyword: setting}, reason)
-                    self.assert_refuses(values[other], {"type": other, keyword: setting}, reason)
+                    self.assert_fault({keyword: setting}, reason)
+                    self.assert_fault({"type": other, keyword: setting}, reason)
 
-    def test_unique_items_is_outside_the_subset(self):
-        self.assert_refuses([1], {"type": "array", "items": {"type": "integer"}, "uniqueItems": True},
-                            "unsupported schema keyword")
-
-    def test_an_object_schema_must_be_closed(self):
-        for schema in ({"type": "object"}, {"type": "object", "additionalProperties": True}):
+    def test_a_schema_outside_the_closed_subset_is_refused(self):
+        absent = self.ADDRESS + "definitions/v1#/$defs/absent"
+        closed = {"type": "object", "additionalProperties": False}
+        setting = "schema keyword has a setting of the wrong type"
+        for schema, reason in (
+                ([], "schema must be an object"),
+                ({"type": "array", "items": {"type": "integer"}, "uniqueItems": True}, "unsupported schema keyword"),
+                ({"type": "object"}, "object schema must be closed"),
+                ({"type": "object", "additionalProperties": True}, "object schema must be closed"),
+                ({"type": "object", "additionalProperties": 0}, "object schema must be closed"),
+                ({**closed, "required": ["x"]}, "required member is not a property"),
+                ({"type": "text"}, "unsupported schema type"),
+                ({"type": "array"}, "array schema must describe its items"),
+                ({"type": "string", "pattern": "("}, "pattern does not compile"),
+                ({"$ref": absent}, "unknown definition absent"),
+                ({"$ref": 1}, setting),
+                ({"type": ["string"]}, setting),
+                ({"enum": "ab"}, setting),
+                ({**closed, "required": "x"}, setting),
+                ({**closed, "properties": []}, setting),
+                ({"type": "string", "pattern": 1}, setting),
+                ({"type": "integer", "minimum": True}, setting),
+                ({"type": "array", "items": {}, "maxItems": "1"}, setting)):
             with self.subTest(schema=schema):
-                self.assert_refuses({}, schema, "object schema must be closed")
+                self.assert_fault(schema, reason)
 
-    def test_an_unknown_type_or_definition_is_a_schema_fault(self):
-        self.assert_refuses("a", {"type": "text"}, "unsupported schema type")
-        self.assert_refuses("a", {"$ref": self.ADDRESS + "definitions/v1#/$defs/absent"},
-                            "unknown definition absent")
+    def test_a_damaged_schema_is_refused_where_the_fixture_does_not_reach(self):
+        """The fixture has no predecessor and no alias, and nothing uses the added definitions."""
+        unknown = {"type": "text"}
+        loop, other = ({"$ref": self.ADDRESS + "definitions/v1#/$defs/" + name} for name in ("loop", "other"))
+
+        def definition(**values):
+            return lambda schemas: schemas["definitions"]["$defs"].update(values)
+
+        for change, reason in (
+                (lambda schemas: body_schema(schemas, "lifecycle")["predecessors"].update(items=unknown),
+                 "lifecycle/body/predecessors/items: unsupported schema type"),
+                (lambda schemas: body_schema(schemas, "provenance")["entries"]["items"]["properties"][
+                    "aliases"].update(items=unknown),
+                 "provenance/body/entries/items/aliases/items: unsupported schema type"),
+                (definition(loop=unknown), "definitions/$defs/loop: unsupported schema type"),
+                (definition(loop=loop), "definitions/$defs/loop: definition loop refers to itself"),
+                (definition(loop=other, other=loop), "definitions/$defs/loop: definition loop refers to itself")):
+            _bundle, schemas = inert_sources()
+            change(schemas)
+            with self.subTest(reason=reason):
+                with self.assertRaises(evidence.SchemaFault) as caught:
+                    evidence.EvidenceValidator(schemas)
+                self.assertEqual(str(caught.exception), reason)
+
+    def test_a_value_has_the_type_that_its_schema_names(self):
+        closed = {"type": "object", "additionalProperties": False}
+        for value, schema in (([], closed), ({}, {"type": "array", "items": {}}), (1, {"type": "string"}),
+                              ("1", {"type": "integer"}), (True, {"type": "integer"}), (None, {"type": "string"})):
+            with self.subTest(value=value, schema=schema):
+                with self.assertRaises(evidence.EvidenceError) as caught:
+                    self.validator()._check(value, schema, "here")
+                self.assertEqual(str(caught.exception), "here: expected " + schema["type"])
 
     def test_array_lengths_stay_within_their_bounds(self):
         schema = {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 2}
-        _bundle, schemas = inert_sources()
         for value in ([0], [0, 0]):
-            evidence.EvidenceValidator(schemas)._check(value, schema, "here")
+            self.validator()._check(value, schema, "here")
         for value in ([], [0, 0, 0]):
             with self.subTest(value=value):
-                self.assert_refuses(value, schema, "array length outside domain", evidence.EvidenceError)
+                with self.assertRaises(evidence.EvidenceError) as caught:
+                    self.validator()._check(value, schema, "here")
+                self.assertEqual(str(caught.exception), "here: array length outside domain")
 
     def test_exactly_the_seven_schemas_in_one_dialect(self):
         for name, change, reason in (
@@ -751,7 +798,11 @@ class InspectionJoinTests(JoinTestCase):
                 self.assertEqual(str(caught.exception), "JOIN_INSPECTION_SPECIFICATION: " + reason)
 
     def test_the_accepted_decisions_hold_even_where_every_constant_agrees(self):
-        """Each change moves the specification and every record that repeats it."""
+        """Move a decision and the constants with it; the direct call proves which rule refuses.
+
+        The inspection rows' signer and delta stay, so for those the whole-bundle
+        check would also fail on the older comparison of rows.
+        """
         signer = "the signer is not a signing subkey"
         outcome = "a row's proposed outcome does not follow from its state"
         control = "a row's control is not a live row of the same subject"
@@ -1138,6 +1189,16 @@ class CommandTests(PipelineTestCase):
                     self.assertEqual(len(stderr), limit)
                 self.assertRegex(stderr, r"\A[ -~]+\n\Z")
 
+    def test_a_wrong_command_line_never_exits_0(self):
+        """Asking for help is no check, so it must not look like a passed one."""
+        for arguments in ([], ["-h"], ["--help"], ["--he"], ["one.json", "two.json"], ["one.json", "--help"]):
+            with self.subTest(arguments=arguments), \
+                    contextlib.redirect_stdout(io.StringIO()) as stdout, \
+                    contextlib.redirect_stderr(io.StringIO()) as stderr:
+                with self.assertRaises(SystemExit) as caught:
+                    evidence.main(arguments)
+                self.assertEqual((caught.exception.code, stdout.getvalue()), (2, ""))
+                self.assertIn("usage: ", stderr.getvalue())
 
     def test_a_bundle_that_cannot_be_judged_is_a_fault_and_not_a_rejection(self):
         """Run the command on a copy of the source tree whose result schema is damaged."""
@@ -1146,21 +1207,20 @@ class CommandTests(PipelineTestCase):
         shutil.copytree(SCHEMAS, schemas)
         target = schemas / "result-v1.schema.json"
         valid = target.read_bytes()
-        loop = evidence.load_record(valid)
-        loop["properties"]["body"] = {"$ref": SchemaSourceTests.ADDRESS + "definitions/v1#/$defs/loop"}
-        definitions = evidence.load_record((schemas / "definitions-v1.schema.json").read_bytes())
-        definitions["$defs"]["loop"] = loop["properties"]["body"]
-        (schemas / "definitions-v1.schema.json").write_text(json.dumps(definitions), encoding="ascii")
         open_object = evidence.load_record(valid)
         open_object["additionalProperties"] = True
+        text_required = evidence.load_record(valid)
+        text_required["required"] = "x"
+        long_name = "\u00e9\x1b" + "x" * 230
         for name, schema, reason in (
                 ("bundle.json", None, "FileNotFoundError: [Errno 2] "),
                 ("bundle.json", b"{", "SchemaFault: result: "),
-                ("bundle.json", b"[]", "AttributeError: "),
+                ("bundle.json", b"[]", "SchemaFault: result: schema must be an object"),
                 ("bundle.json", json.dumps(open_object).encode("ascii"),
                  "SchemaFault: result: object schema must be closed"),
-                ("bundle.json", json.dumps(loop).encode("ascii"), "RecursionError: "),
-                ("absent.json", valid, "FileNotFoundError: [Errno 2] ")):
+                ("bundle.json", json.dumps(text_required).encode("ascii"),
+                 "SchemaFault: result: schema keyword has a setting of the wrong type"),
+                (long_name, valid, "FileNotFoundError: [Errno 2] ")):
             target.unlink(missing_ok=True)
             if schema is not None:
                 target.write_bytes(schema)
@@ -1169,6 +1229,8 @@ class CommandTests(PipelineTestCase):
                     name, FIXTURE.read_bytes() if name == "bundle.json" else None)
                 self.assertEqual((status, stdout), (3, ""))
                 self.assertTrue(stderr.startswith("checker fault: " + reason), stderr)
+                if name == long_name:
+                    self.assertEqual(len(stderr), len("checker fault: ") + 200 + 1)
                 self.assertRegex(stderr, r"\A[ -~]+\n\Z")
 
 

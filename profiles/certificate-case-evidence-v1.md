@@ -68,6 +68,8 @@ a verifier. They leave open whether it:
   soft one also disqualifies the signature;
 - refuses a signing key that lacks the signing flag or the embedded
   primary-key-binding signature;
+- judges eligibility at S rather than at T, since no status changes between the
+  two;
 - checks the status packet's own signature;
 - counts a key's expiry from the key's creation rather than the packet's, since
   S is a day after E;

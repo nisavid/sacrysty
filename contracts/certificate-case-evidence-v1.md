@@ -92,9 +92,9 @@ plan and rejects the bundle unless all of these hold:
 - In `verifier`, `signature_liveness_at` is T, `time` and `policy_as_of` are T
   as a date, and `not_before` and `not_after` are null.
 
-The state at S follows. A live control's common status covers S. An expired
-target's replacement packet sets its expiry at E, before S. A hard-revoked target was
-revoked at R, before S, with no re-legitimation.
+The state at S follows. A live control's common packet sets its key's expiry at
+L, after S. An expired target's replacement packet sets its expiry at E, before
+S. A hard-revoked target was revoked at R, before S, with no re-legitimation.
 
 ## Parsing and canonical bytes
 
@@ -206,8 +206,10 @@ every record together cannot turn an accepted decision around:
 - `hard_revocation_reason` is `KeyCompromised`, `re_legitimation` is false, and
   the embedded primary-key binding is required.
 
-The constant alone fixes the remaining values, for example the algorithms and
-the signature's kind, data mode, and hash. The checker does not judge those.
+It also refuses an unknown `subject` or `state_at_signature`, and an
+`independent_other_subject_meaning` other than `independent-metadata-only`. The
+constant alone fixes the remaining values, for example the algorithms and the
+signature's kind, data mode, and hash. The checker does not judge those.
 
 Each inspection row holds `case_id`, `family`, `subject`, `control`,
 `state_at_signature`, `independent_other_subject`, `actual_signer_role`,
@@ -225,8 +227,8 @@ and `sign` for SubkeyBinding. It is null for controls and revocations. A
 replacement SubkeyBinding also carries the required embedded primary-key
 binding, which `embedded_primary_key_binding` states for every row.
 `independent_other_subject: live` means only that the other subject's own
-metadata follows its common C-through-L status; a disqualified certificate can
-still make its subkey unusable.
+packets are the common ones, which set its key's expiry at L; a disqualified
+certificate can still make its subkey unusable.
 
 For a later producer, a negative case and its control have the same payload,
 detached-signature, and common-packet bytes. The negative certificate has its
@@ -236,8 +238,10 @@ places a signature on its target: a DirectKey or KeyRevocation after the primary
 key and before the subkey, and a SubkeyBinding or SubkeyRevocation after the
 subkey. It is never appended after the subkey's signatures when its target is
 the primary. The builder's review must take its exact place among the
-signatures on the same key from the standard. No packet bytes or fingerprints
-exist in these records.
+signatures on the same key from the standard. This position, and the absence of
+any Signature Expiration Time, are requirements on the builder that no record
+field carries yet, so the checker cannot hold them. No packet bytes or
+fingerprints exist in these records.
 
 Diagnostic examples contain authored text, counts, and ordered disjoint
 half-open byte ranges within that text, aligned to UTF-8 boundaries. Counts
@@ -290,8 +294,8 @@ python3 -I -B conformance/check-certificate-case-evidence.py fixtures/certificat
 ```
 
 Success prints one JSON line with the evidence class, the record count, and
-`cryptographic_observation: false`, and exits 0. Every other outcome prints no
-success line:
+`cryptographic_observation: false`, and exits 0. A caller must require both the
+status and that line. Every other outcome prints no success line:
 
 | Exit | Meaning | Line on standard error starts with |
 | ---: | --- | --- |
@@ -300,13 +304,21 @@ success line:
 | 3 | The bundle was not judged, for example because a file cannot be read, or a schema is damaged or over a limit. | `checker fault: ` |
 
 For exits 1 and 3, the reason follows in printable ASCII, cut to 200 characters.
+The text for exit 2 is Python's own: it can quote the command line unescaped and
+use color on a terminal. There is no help option.
+
+Before judging a bundle, the checker walks all seven schemas and refuses any
+part outside its closed subset, also a part that the bundle would not reach. It
+pins no schema digest, so it does not notice a changed schema that stays within
+the subset.
 
 Read the complete source and its imports before running these commands. They
 read local schema and authored text/JSON; the tests also write inert JSON to a
-temporary directory and delete it. They perform no build, crypto, subprocess,
-network, key access, material generation, or process-cleanup scenario. Do not
-substitute a whole conformance/synthetic runner or unrestricted test discovery.
-Passing these checks establishes this proposed source layer only.
+temporary directory and delete it. They perform no build, no
+cryptography beyond SHA-2 digests, and no subprocess, network, key access,
+material generation, or process-cleanup scenario. Do not substitute a whole
+conformance/synthetic runner or unrestricted test discovery. Passing these
+checks establishes this proposed source layer only.
 
 ADR 0007 lists the blocking review requirements; all remain open. Exact
 schema/source semantics, builder/lock implementation, packet cryptographic
