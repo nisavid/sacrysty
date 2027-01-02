@@ -30,7 +30,10 @@ Each schema's `$id` is
 is `definitions` or one of the six record families. This proposal publishes
 nothing at those addresses, and anything served there has no authority. A
 consumer that uses a standard validator must give it all seven files and turn
-off retrieval. No standard validator has been tested with them.
+off retrieval. One standard validator, python-jsonschema 4.26.0, was compared
+with this checker outside these tests: both judged the fixture's records and
+several hundred thousand changed ones alike against these schemas. The rules
+between records stay with the checker alone.
 
 Every record has exactly `schema`, `evidence_class`, and `body`.
 `evidence_class` is `inert-source-proposal`. Unknown members, versions, and

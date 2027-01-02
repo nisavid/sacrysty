@@ -712,7 +712,7 @@ class InspectionJoinTests(JoinTestCase):
         self.assertEqual(len(derived), 6)
         self.assertEqual(body(bundle, "inspection")["cases"], derived)
 
-    def test_expiry_rows_keep_the_capability_of_the_packet_they_replace(self):
+    def test_expiry_rows_keep_the_capability_of_the_packet_they_supersede(self):
         bundle, _schemas = inert_sources()
         rows = body(bundle, "inspection")["cases"]
         self.assertEqual([row["delta"]["capability"] for row in rows],

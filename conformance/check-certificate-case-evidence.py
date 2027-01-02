@@ -313,7 +313,7 @@ def derive_inspection_rows(specification):
         if not is_control:
             delta.update(issuer=own["issuer"], target=own["target"], added_packet_count=1)
         if state == "expired":
-            # The replacement keeps the capability of the common packet it replaces.
+            # The superseding packet keeps the capability of the common packet.
             delta.update(packet=own["packet"], created_at=times["U"], expires_at=times["E"],
                          capability=own["capability"])
         elif state == "hard-revoked":
