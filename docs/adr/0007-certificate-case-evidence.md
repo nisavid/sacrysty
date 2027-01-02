@@ -130,12 +130,12 @@ do not clear these requirements or accept their semantics.
 | Requirement | What closes it |
 | --- | --- |
 | Exact hashable grammar | Closed when the producer, the validator, and the implementation and evidence reviews all use the exact schemas, canonical record bytes, typed references, and grammar tests with both valid and invalid records. |
-| Acyclic identity/review lifecycle | Closed when the consumers in the lifecycle, through publication, use backward references and tests against self-references, forward references, a review that reviews itself, and admission mutation. |
-| Source semantic joins | Closed when acceptance of the implementation uses a producer, validator, profile, registry, manifest, tests, and documents that agree with one another, the maintainer's actual decision, and authorized source receipts. |
+| Acyclic identity/review lifecycle | Closed when the consumers in the lifecycle, through publication, use backward references and tests against self-references, forward references, a review that reviews itself, and a change to an earlier stage's record, admission included. |
+| Source semantic joins | Closed when acceptance of the implementation uses a producer, validator, profile, registry, manifest, tests, and documents that agree with one another, the maintainer's actual decision, and receipts that name the exact source and the authority it was accepted under. |
 | Packet/construction joins | Closed when the inspector, the validator, and the owning review all use the exact equations and the inert negative tests; the review of actual material and observations follows later. |
 | Build/runtime closure | Closed when the later evidence review uses, for every trusted executable, interpreter, and module, observed evidence that its build corresponds to its source and, for each invocation, the complete set of what it loaded. |
 | Joined diagnostics | Closed when the validator and the later evidence review use diagnostic grammars tied to their upstream source, bounded half-open ranges, one chain of evidence that ties an invocation's inputs, output, and diagnosis together, and tests of failures caused by something other than the case's status. |
-| Caps, environment, retention | Closed when the later reviews of the process and of its outer delivery use the maintained limits and evidence of success, failure, and cleanup; authored tests alone support no claim about a run. |
+| Caps, environment, retention | Closed when the later reviews of the process and of its post-exit delivery use the maintained limits and evidence of success, failure, and cleanup; authored tests alone support no claim about a run. |
 | Genesis execution binding | Closed when the genesis and evidence reviews use a separately reviewed execution model, joins between source and commands, tests, and what the conformance run actually delivered. |
 | Literal provenance | Closed when the use and the review of the procedures both rely on exact identities, roles, classifications, and aliases, and on tests for equality and omissions, without reclassifying private material as public. |
 

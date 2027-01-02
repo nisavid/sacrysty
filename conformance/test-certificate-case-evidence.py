@@ -297,6 +297,19 @@ class RecordTests(unittest.TestCase):
             with self.subTest(action=action), self.assertRaises(evidence.EvidenceError):
                 validator.validate_bundle(bundle)
 
+    def test_provenance_comes_after_the_result(self):
+        """Provenance does not list the result, so only their order is wrong."""
+        bundle, validator = self.bundle_and_validator()
+        result, provenance = bundle["records"][3:5]
+        entries = provenance["record"]["body"]["entries"]
+        entries[:] = [entry for entry in entries if entry["artifact"]["identity"] != result["identity"]]
+        bundle["records"][3:5] = [provenance, result]
+        rehash(bundle)
+        with self.assertRaises(evidence.EvidenceError) as caught:
+            validator.validate_bundle(bundle)
+        self.assertEqual(str(caught.exception), "provenance must follow all four construction-record families"
+                                                " and come before every lifecycle record")
+
     def test_provenance_comes_before_every_lifecycle_record(self):
         """Provenance lists the lifecycle record, so only their order is wrong."""
         bundle, validator = self.bundle_and_validator()
