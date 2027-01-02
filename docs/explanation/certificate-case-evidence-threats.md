@@ -38,7 +38,7 @@ their hashes establish bytes, not truth or authority.
 | Boundary and possible mistaken claim | Question and required review evidence |
 | --- | --- |
 | Inert record accepted as an observation | Does every family and consumer retain the inert classification and refuse admission or operational use? Review exact schemas and positive/negative tests. |
-| Stale or cyclic evidence accepted | Are source joins literal and typed, and are self-references, forward references, a review that reviews itself, stale identities, and a change to an earlier stage's record, admission included, rejected? Review lifecycle and provenance tests. |
+| Stale or cyclic evidence accepted | Are source joins literal and typed, and are self-references, forward references, a review that reviews itself, stale identities, and a change to any earlier stage's record, the admission record among them, rejected? Review lifecycle and provenance tests. |
 | Wrong certificate subject tested | Do the equations bind issuer, target, actual signer, algorithms, exact times, status, embedded binding, and one added packet to the correct control? Metadata tests cannot establish constructed packet validity. |
 | Records agree only because their constants match | Do the three joins derive inspection, diagnostic, and result content from the specification, and does a locally valid change to one record fail in the join? Review the tests that change a schema and its record together. |
 | Oversized or deeply nested source exhausts the checker | Do the direct-check limits below reject before decoding, and does each test name the stage it exercises? |
@@ -103,7 +103,7 @@ The blocking review requirements in ADR 0007 remain open. Final owning
 security/crypto/method/schema review and normative maintainer approval must
 cover the same candidate and relevant evidence dependencies as the ordinary
 implementation review. This draft authorizes no new provider setup, probe, or
-rerun, and no transfer or cleanup of evidence.
+rerun, no transfer of evidence, and no cleanup.
 
 The implementation packet must not depend on its own later review. An inert
 source-check receipt cannot stand in for build, construction, observation,

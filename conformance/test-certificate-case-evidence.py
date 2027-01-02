@@ -221,10 +221,11 @@ class RecordTests(unittest.TestCase):
     def test_reference_fields_must_equal_their_earlier_target(self):
         """Only a provenance artifact may name any family, so only there can family differ.
 
-        The specification has 4295 bytes; the wrong length here is one more.
+        The specification has 4295 bytes; the wrong lengths here are one less and one more.
         """
         for family, field, value, reason in (
                 ("inspection", "sha256", "0" * 64, "reference sha256 differs from frozen body"),
+                ("inspection", "bytes", 4294, "reference bytes differs from frozen body"),
                 ("inspection", "bytes", 4296, "reference bytes differs from frozen body"),
                 ("provenance", "family", "inspection", "reference family differs from frozen body"),
                 ("inspection", "identity", "inspection", "reference is not backward to an available artifact"),

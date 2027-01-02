@@ -12,7 +12,7 @@ maintainer approval.
 shapes. The new families do not silently extend either consumer. A consumer
 must explicitly adopt the reviewed certificate-case family and verify its
 classification and typed source/lifecycle joins before relying on it. This
-slice admits only authored `inert-source-proposal` records; it supplies no
+slice's checker accepts only authored `inert-source-proposal` records; it supplies no
 observational record support or migration evidence for runtime consumers.
 
 The direct-check limits and the record joins bound only the inert
