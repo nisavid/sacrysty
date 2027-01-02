@@ -41,6 +41,8 @@ their hashes establish bytes, not truth or authority.
 | Stale or cyclic evidence accepted | Are source joins literal and typed, and are self-references, forward references, a review that reviews itself, stale identities, and a change to any earlier stage's record, the admission record among them, rejected? Review lifecycle and provenance tests. |
 | Wrong certificate subject tested | Do the equations bind issuer, target, actual signer, algorithms, exact times, status, embedded binding, and one added packet to the correct control? Metadata tests cannot establish constructed packet validity. |
 | Records agree only because their constants match | Do the three joins derive inspection, diagnostic, and result content from the specification, and does a locally valid change to one record fail in the join? Review the tests that change a schema and its record together. |
+| A schema address fetched as if it were the schema | Does every consumer load the seven reviewed files itself with retrieval turned off? Nothing is published at those addresses, so whoever comes to control that host could serve looser definitions to a tool that fetches them. |
+| A passing run read as proof about hard revocation | Does every claim keep to what the six cases can show? The [profile](../../profiles/certificate-case-evidence-v1.md) lists what they leave open. |
 | Oversized or deeply nested source exhausts the checker | Do the direct-check limits below reject before decoding, and does each test name the stage it exercises? |
 | Failure attributed to status from counts alone | Does one invocation bind inputs, arguments, raw bounded streams, exit/count grammar, source-tied diagnosis, half-open ranges, and public projection? Retain alternative-failure cases; counts remain telemetry. |
 | Static inventory promoted to trusted runtime closure | For every trusted process and module, which later build and invocation receipts establish that the executable corresponds to its source, which backend and configuration it used, what it loaded, and that a computed comparison reconciles those loads with the inventory? Static host facts do not answer this. |
@@ -102,8 +104,8 @@ are retained boundaries, not newly accepted risks or suppressions.
 The blocking review requirements in ADR 0007 remain open. Final owning
 security/crypto/method/schema review and normative maintainer approval must
 cover the same candidate and relevant evidence dependencies as the ordinary
-implementation review. This draft authorizes no new provider setup, probe, or
-rerun, no transfer of evidence, and no cleanup.
+implementation review. This draft authorizes no new provider setup, probe,
+replay, or rerun, no transfer, and no cleanup.
 
 The implementation packet must not depend on its own later review. An inert
 source-check receipt cannot stand in for build, construction, observation,

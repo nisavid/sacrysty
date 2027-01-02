@@ -125,7 +125,7 @@ class RecordTests(unittest.TestCase):
                       address + "result/v1", address + "diagnostic/v1/"):
             _bundle, schemas = inert_sources()
             schemas["diagnostic"]["$id"] = value
-            with self.subTest(value=value), self.assertRaisesRegex(evidence.EvidenceError, "schema identity"):
+            with self.subTest(value=value), self.assertRaisesRegex(evidence.SchemaFault, "schema identity"):
                 evidence.EvidenceValidator(schemas)
 
     def test_provenance_alias_cannot_be_reused_as_a_later_artifact(self):
@@ -353,6 +353,69 @@ class RecordTests(unittest.TestCase):
         with self.assertRaises(evidence.EvidenceError):
             validator.validate_bundle(bundle)
 
+    def assert_bundle_rejected(self, reason, change):
+        bundle, validator = self.bundle_and_validator()
+        change(bundle)
+        rehash(bundle)
+        with self.assertRaises(evidence.EvidenceError) as caught:
+            validator.validate_bundle(bundle)
+        self.assertEqual(str(caught.exception), reason)
+
+    def test_a_later_wrapper_cannot_repeat_an_earlier_identity(self):
+        """The repeated record is otherwise a valid next lifecycle stage, and a source is otherwise new."""
+        def repeat_record(bundle):
+            later = copy.deepcopy(bundle["records"][-1])
+            later["record"]["body"].update(stage="review", predecessors=[
+                {"identity": later["identity"], "family": "lifecycle", "bytes": 0, "sha256": ""}])
+            bundle["records"].append(later)
+
+        def repeat_source(bundle):
+            bundle["sources"].append(copy.deepcopy(bundle["sources"][0]))
+
+        for change in (repeat_record, repeat_source):
+            with self.subTest(change=change.__name__):
+                self.assert_bundle_rejected("repeated artifact identity", change)
+
+    def test_only_the_first_lifecycle_stage_has_no_predecessor(self):
+        for stage in evidence.STAGES[1:]:
+            with self.subTest(stage=stage):
+                self.assert_bundle_rejected(
+                    "lifecycle predecessor cardinality differs",
+                    lambda bundle: bundle["records"][-1]["record"]["body"].update(stage=stage))
+
+    def test_the_bundle_itself_carries_the_inert_marker(self):
+        for member, value in (("schema", "io.nisavid.sacrysty.certificate-case-inert-bundle/v2"),
+                              ("evidence_class", "observed-verification")):
+            with self.subTest(member=member):
+                self.assert_bundle_rejected("only inert-source-proposal bundles are supported",
+                                            lambda bundle: bundle.update({member: value}))
+
+    def test_closed_domains_reject_other_values(self):
+        def entry(bundle):
+            return body(bundle, "provenance")["entries"][0]
+
+        place = "provenance/body/entries/0/roles"
+        for change, reason in (
+                (lambda bundle: entry(bundle).update(roles=["approver"]), place + "/0: value outside closed domain"),
+                (lambda bundle: entry(bundle).update(roles=[]), place + ": array length outside domain"),
+                (lambda bundle: bundle["records"][-1]["record"]["body"].update(stage="later"),
+                 "lifecycle/body/stage: value outside closed domain")):
+            with self.subTest(reason=reason):
+                self.assert_bundle_rejected(reason, change)
+
+    def test_wrapper_identities_follow_the_identity_grammar(self):
+        """No reference names the last lifecycle record, so only its wrapper can be wrong."""
+        for value in ("../x", "/x", "a//b", "a/./b", "", "x\n"):
+            with self.subTest(value=value):
+                self.assert_bundle_rejected("identity: string outside domain",
+                                            lambda bundle: bundle["records"][-1].update(identity=value))
+
+    def test_wrappers_have_exactly_their_members(self):
+        for name, reason in (("sources", "public source has wrong members"),
+                             ("records", "record wrapper has wrong members")):
+            with self.subTest(wrapper=name):
+                self.assert_bundle_rejected(reason, lambda bundle: bundle[name][-1].update(note="extra"))
+
     def test_empty_or_incomplete_bundle_cannot_pass(self):
         bundle, validator = self.bundle_and_validator()
         bundle["records"] = []
@@ -372,9 +435,9 @@ class SchemaSourceTests(unittest.TestCase):
 
     ADDRESS = "https://sacrysty.nisavid.io/schemas/certificate-case-"
 
-    def assert_refuses(self, value, schema, reason):
+    def assert_refuses(self, value, schema, reason, error=evidence.SchemaFault):
         _bundle, schemas = inert_sources()
-        with self.assertRaises(evidence.EvidenceError) as caught:
+        with self.assertRaises(error) as caught:
             evidence.EvidenceValidator(schemas)._check(value, schema, "here")
         self.assertEqual(str(caught.exception), "here: " + reason)
 
@@ -424,13 +487,45 @@ class SchemaSourceTests(unittest.TestCase):
         self.assert_refuses([1], {"type": "array", "items": {"type": "integer"}, "uniqueItems": True},
                             "unsupported schema keyword")
 
+    def test_an_object_schema_must_be_closed(self):
+        for schema in ({"type": "object"}, {"type": "object", "additionalProperties": True}):
+            with self.subTest(schema=schema):
+                self.assert_refuses({}, schema, "object schema must be closed")
+
+    def test_an_unknown_type_or_definition_is_a_schema_fault(self):
+        self.assert_refuses("a", {"type": "text"}, "unsupported schema type")
+        self.assert_refuses("a", {"$ref": self.ADDRESS + "definitions/v1#/$defs/absent"},
+                            "unknown definition absent")
+
+    def test_array_lengths_stay_within_their_bounds(self):
+        schema = {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 2}
+        _bundle, schemas = inert_sources()
+        for value in ([0], [0, 0]):
+            evidence.EvidenceValidator(schemas)._check(value, schema, "here")
+        for value in ([], [0, 0, 0]):
+            with self.subTest(value=value):
+                self.assert_refuses(value, schema, "array length outside domain", evidence.EvidenceError)
+
+    def test_exactly_the_seven_schemas_in_one_dialect(self):
+        for name, change, reason in (
+                ("missing", lambda schemas: schemas.pop("result"), "exactly the seven local schemas are required"),
+                ("added", lambda schemas: schemas.update(other={}), "exactly the seven local schemas are required"),
+                ("dialect", lambda schemas: schemas["result"].update(
+                    {"$schema": "http://json-schema.org/draft-07/schema#"}), "schema dialect differs")):
+            _bundle, schemas = inert_sources()
+            change(schemas)
+            with self.subTest(change=name):
+                with self.assertRaises(evidence.SchemaFault) as caught:
+                    evidence.EvidenceValidator(schemas)
+                self.assertEqual(str(caught.exception), reason)
+
     def test_lifecycle_stages_equal_the_order_of_the_checker(self):
         for name, change in (("added", lambda stages: stages.append("later")),
                              ("reordered", lambda stages: stages.reverse())):
             _bundle, schemas = inert_sources()
             change(body_schema(schemas, "lifecycle")["stage"]["enum"])
             with self.subTest(change=name):
-                with self.assertRaises(evidence.EvidenceError) as caught:
+                with self.assertRaises(evidence.SchemaFault) as caught:
                     evidence.EvidenceValidator(schemas)
                 self.assertEqual(str(caught.exception), "lifecycle schema stages differ from the checker's order")
 
@@ -655,6 +750,62 @@ class InspectionJoinTests(JoinTestCase):
                     evidence.derive_inspection_rows(specification)
                 self.assertEqual(str(caught.exception), "JOIN_INSPECTION_SPECIFICATION: " + reason)
 
+    def test_the_accepted_decisions_hold_even_where_every_constant_agrees(self):
+        """Each change moves the specification and every record that repeats it."""
+        signer = "the signer is not a signing subkey"
+        outcome = "a row's proposed outcome does not follow from its state"
+        control = "a row's control is not a live row of the same subject"
+        accepts = {"proposed_outcome": "verify", "proposed_exit": 0, "proposed_good": 1}
+        rejects = {"proposed_outcome": "target-status-rejection", "proposed_exit": 1, "proposed_good": 0}
+
+        def rows(number, **members):
+            return lambda plan: plan["cases"][number].update(members)
+
+        def construction(group, **members):
+            return lambda plan: plan["construction"][group].update(members)
+
+        for name, change, reason in (
+                ("soft reason", construction("status_policy", hard_revocation_reason="KeyRetired"),
+                 "the hard revocation reason is not KeyCompromised"),
+                ("primary signs", construction("signature_form", signer_role="primary"), signer),
+                ("subkey cannot sign", lambda plan: plan["construction"]["common_control_lifetimes"][
+                    "subkey_binding"].update(capability="certify"), signer),
+                ("expired verifies", rows(1, **accepts), outcome),
+                ("revoked verifies", rows(5, **accepts), outcome),
+                ("live is rejected", rows(0, **rejects), outcome),
+                ("outcome alone", rows(1, proposed_outcome="verify"), outcome),
+                ("exit alone", rows(1, proposed_exit=0), outcome),
+                ("good alone", rows(2, proposed_good=1), outcome),
+                ("total", rows(3, proposed_total=2), outcome),
+                ("threshold", rows(4, threshold=0), outcome),
+                ("boolean exit", rows(1, proposed_exit=True), outcome),
+                ("absent control", rows(1, control="absent"), control),
+                ("control of the other subject", rows(1, control="signing-subkey-live-control"), control),
+                ("control that is not live", rows(1, control="certificate-hard-revoked-at-signature"), control),
+                ("family", rows(4, family="certificate"), "a row's family is not its subject"),
+                ("repeated row", lambda plan: plan["cases"].__setitem__(2, copy.deepcopy(plan["cases"][1])),
+                 "a case id is repeated")):
+            bundle, schemas = inert_sources()
+            specification = body(bundle, "specification")
+            change(specification)
+            body(bundle, "result")["cases"] = copy.deepcopy(specification["cases"])
+            for row, case in zip(body(bundle, "inspection")["cases"], specification["cases"]):
+                row.update({member: case[member] for member in ("control", "family")}, case_id=case["id"])
+            for sample, case in zip(body(bundle, "diagnostic")["samples"], specification["cases"]):
+                sample.update(case_id=case["id"], good=case["proposed_good"], total=case["proposed_total"],
+                              threshold=case["threshold"])
+            members = body_schema(schemas, "diagnostic")["samples"]["items"]["properties"]
+            for member in ("case_id", "good", "total", "threshold"):
+                members[member] = {}
+            allow_changed_constants(bundle, schemas, "specification", "cases", "construction")
+            allow_changed_constants(bundle, schemas, "inspection", "cases")
+            allow_changed_constants(bundle, schemas, "result", "cases")
+            with self.subTest(change=name):
+                self.assert_rejects(bundle, schemas)
+                with self.assertRaises(evidence.EvidenceError) as caught:
+                    evidence.derive_inspection_rows(specification)
+                self.assertEqual(str(caught.exception), "JOIN_INSPECTION_SPECIFICATION: " + reason)
+
     def test_a_common_status_that_starts_at_S_covers_S(self):
         bundle, _schemas = inert_sources()
         specification = body(bundle, "specification")
@@ -791,13 +942,18 @@ class PipelineTestCase(unittest.TestCase):
         path.write_bytes(raw)
         return evidence.check_bundle(path, schemas)
 
-    def rejection(self, raw, schemas=SCHEMAS):
+    def rejection(self, raw):
         with self.assertRaises(evidence.EvidenceError) as caught:
-            self.check(raw, schemas)
+            self.check(raw)
         return str(caught.exception)
 
-    def assert_limit(self, expected, raw, schemas=SCHEMAS):
-        self.assertEqual(self.rejection(raw, schemas).split(":", 1)[0], expected)
+    def schema_fault(self, schemas):
+        with self.assertRaises(evidence.SchemaFault) as caught:
+            self.check(FIXTURE.read_bytes(), schemas)
+        return str(caught.exception)
+
+    def assert_limit(self, expected, raw):
+        self.assertEqual(self.rejection(raw).split(":", 1)[0], expected)
 
     def with_token(self, token, member="content_utf8"):
         """Return fixture bytes whose named string is spelled exactly as token."""
@@ -847,7 +1003,7 @@ class WholePipelineLimitTests(PipelineTestCase):
             with self.subTest(schema=name):
                 self.assertEqual(self.check(FIXTURE.read_bytes(), copies), 6)
                 (copies / name).write_bytes(raw.ljust(262145))
-                self.assert_limit(INPUT, FIXTURE.read_bytes(), copies)
+                self.assertTrue(self.schema_fault(copies).startswith(f"{name.partition('-v1')[0]}: {INPUT}: "))
 
     def test_schema_files_pass_the_scan_and_the_strict_loader(self):
         name = "result-v1.schema.json"
@@ -856,7 +1012,7 @@ class WholePipelineLimitTests(PipelineTestCase):
         for raw, reason in ((b"[" * 33 + b"\xff", "LIMIT_DEPTH: "), (repeated, "duplicate member: type")):
             (self.directory / "schemas" / name).write_bytes(raw)
             with self.subTest(reason=reason):
-                self.assertTrue(self.rejection(FIXTURE.read_bytes(), self.directory / "schemas").startswith(reason))
+                self.assertTrue(self.schema_fault(self.directory / "schemas").startswith("result: " + reason))
 
     def test_string_at_both_ceilings_reaches_structural_validation(self):
         self.assertIn("public payload identity differs", self.rejection(self.with_token(b"x" * 262144)))
@@ -967,7 +1123,6 @@ class CommandTests(PipelineTestCase):
         key = b'"\\u001b[2J\\r\\n\xc3\xa9"'
         escapes = b'"' + b"\\u001b" * 300 + b'"'
         for name, raw, reason in (
-                ("missing.json", None, "[Errno 2] No such file or directory: "),
                 ("depth.json", b"[" * 33, "LIMIT_DEPTH: "),
                 ("escapes.json", b"{" + escapes + b":0," + escapes + b":0}", "duplicate member: \\x1b\\x1b"),
                 ("key.json", b"{" + key + b":0," + key + b":0}", "duplicate member: \\x1b[2J\\r\\n\\xe9"),
@@ -981,6 +1136,39 @@ class CommandTests(PipelineTestCase):
                 self.assertLessEqual(len(stderr), limit)
                 if name in ("escapes.json", "number.json"):
                     self.assertEqual(len(stderr), limit)
+                self.assertRegex(stderr, r"\A[ -~]+\n\Z")
+
+
+    def test_a_bundle_that_cannot_be_judged_is_a_fault_and_not_a_rejection(self):
+        """Run the command on a copy of the source tree whose result schema is damaged."""
+        program = self.directory / "conformance" / MODULE_PATH.name
+        schemas = self.directory / SCHEMAS.relative_to(ROOT)
+        shutil.copytree(SCHEMAS, schemas)
+        target = schemas / "result-v1.schema.json"
+        valid = target.read_bytes()
+        loop = evidence.load_record(valid)
+        loop["properties"]["body"] = {"$ref": SchemaSourceTests.ADDRESS + "definitions/v1#/$defs/loop"}
+        definitions = evidence.load_record((schemas / "definitions-v1.schema.json").read_bytes())
+        definitions["$defs"]["loop"] = loop["properties"]["body"]
+        (schemas / "definitions-v1.schema.json").write_text(json.dumps(definitions), encoding="ascii")
+        open_object = evidence.load_record(valid)
+        open_object["additionalProperties"] = True
+        for name, schema, reason in (
+                ("bundle.json", None, "FileNotFoundError: [Errno 2] "),
+                ("bundle.json", b"{", "SchemaFault: result: "),
+                ("bundle.json", b"[]", "AttributeError: "),
+                ("bundle.json", json.dumps(open_object).encode("ascii"),
+                 "SchemaFault: result: object schema must be closed"),
+                ("bundle.json", json.dumps(loop).encode("ascii"), "RecursionError: "),
+                ("absent.json", valid, "FileNotFoundError: [Errno 2] ")):
+            target.unlink(missing_ok=True)
+            if schema is not None:
+                target.write_bytes(schema)
+            with self.subTest(bundle=name, reason=reason), mock.patch.object(evidence, "__file__", str(program)):
+                status, stdout, stderr = self.run_command(
+                    name, FIXTURE.read_bytes() if name == "bundle.json" else None)
+                self.assertEqual((status, stdout), (3, ""))
+                self.assertTrue(stderr.startswith("checker fault: " + reason), stderr)
                 self.assertRegex(stderr, r"\A[ -~]+\n\Z")
 
 

@@ -28,14 +28,16 @@ Schema sources live in `conformance/certificate-case-builder/schemas/`:
 Each schema's `$id` is
 `https://sacrysty.nisavid.io/schemas/certificate-case-FAMILY/v1`, where `FAMILY`
 is `definitions` or one of the six record families. This proposal publishes
-nothing at those addresses; a standard validator resolves them when all seven
-files are given to it.
+nothing at those addresses, and anything served there has no authority. A
+consumer that uses a standard validator must give it all seven files and turn
+off retrieval. No standard validator has been tested with them.
 
 Every record has exactly `schema`, `evidence_class`, and `body`.
 `evidence_class` is `inert-source-proposal`. Unknown members, versions, and
 measured-evidence markers are rejected. The body fields and fixed values are
 in the schema sources, rather than a second field definition in this text.
-These are candidate identifiers pending owning schema review. The existing
+These are candidate identifiers pending owning schema review. They never carry
+an observation: an observed record needs a new identifier. The existing
 public-record envelope and signing-result v1 are untouched.
 
 The proposed checker implements the used closed JSON Schema 2020-12 subset:
@@ -65,8 +67,12 @@ or duration that appears in more than one member. The `observation` value
 subkey-issued cross-signature; this source has not observed one.
 
 On `primary_direct_key`, `subkey_binding`, and an expiry `delta`, `expires_at`
-is when the key expires (the Key Expiration Time subpacket), not when that
-packet's own signature expires.
+is when the key expires, not when that packet's own signature expires. The Key
+Expiration Time subpacket holds it as seconds from the key's creation at C, also
+in a packet made at U: 345600 for E and 1641600 for L. On `signature_form` and a
+revocation `delta`, a null `expires_at` means that the signature does not expire.
+No signature in this plan, self-signatures included, carries a Signature
+Expiration Time.
 
 The specification's `decisions` member records the maintainer's eight choices in
 the words of the options chosen. The checker compares the text and gives it no
@@ -81,13 +87,13 @@ plan and rejects the bundle unless all of these hold:
   `expiry_seconds_from_C` records the same two durations.
 - `construction.created_at` is C. `signature_form.created_at` is S and its
   `expires_at` is null.
-- Both common controls run from C to L, and their `duration_seconds_from_C`
-  is L − C.
+- Both common controls are made at C and set their key's expiry at L, and
+  their `duration_seconds_from_C` is L − C.
 - In `verifier`, `signature_liveness_at` is T, `time` and `policy_as_of` are T
   as a date, and `not_before` and `not_after` are null.
 
 The state at S follows. A live control's common status covers S. An expired
-target's replacement status ends at E, before S. A hard-revoked target was
+target's replacement packet sets its expiry at E, before S. A hard-revoked target was
 revoked at R, before S, with no re-legitimation.
 
 ## Parsing and canonical bytes
@@ -148,6 +154,8 @@ tests, threat, and compatibility reviews.
 A reference has exactly `identity`, `family`, `bytes`, and lowercase-hex
 `sha256`. Its target family is constrained at each schema member. Identities
 are relative ASCII names; absolute paths and dot segments are excluded.
+Identities, roles, and aliases are labels that nobody has verified: a source
+named like an approval, or given the role `maintainer`, approves nothing.
 
 The only schema reference form is the definitions schema's `$id` followed by
 `#/$defs/NAME`. The checker resolves it in memory, against the definitions file
@@ -177,7 +185,7 @@ Each join failure starts with a stable identifier:
 
 | Identifier | Rejects when |
 | --- | --- |
-| `JOIN_INSPECTION_SPECIFICATION` | the inspection rows are not exactly the six complete rows derived from the specification's cases, times, construction, and status policy |
+| `JOIN_INSPECTION_SPECIFICATION` | the specification departs from a rule listed below, or the inspection rows are not exactly the six complete rows derived from its cases, times, construction, and status policy |
 | `JOIN_DIAGNOSTIC_SPECIFICATION` | the samples' order, count, `case_id`, `good`, `total`, or `threshold` differs from the specification's cases |
 | `JOIN_RESULT_SPECIFICATION` | the result rows are not exactly the specification's cases, or the result, inspection, and diagnostic records name different specifications |
 
@@ -185,13 +193,21 @@ In a bundle, the last condition cannot arise: a second specification is refused
 first, as a repeated singleton record family. The join checks it all the same.
 
 The joins read the specification in the shape that its schema's constant fixes.
-That constant alone fixes, for example, the algorithms, the signature's kind,
-data mode, and hash, and the proposed outcomes. The checker does not judge
-those values; the joins only require the result and diagnostic records to
-repeat the outcomes they carry. Of the specification's own rows, the checker
-refuses only a count other than six, an unknown `subject` or
-`state_at_signature`, and a row whose `control` and `state_at_signature`
-disagree about whether it is a control.
+The checker also holds these rules itself, so that changing that constant and
+every record together cannot turn an accepted decision around:
+
+- There are six rows, no `id` is repeated, and `family` equals `subject`.
+- A `live` row is its own `control`. Any other row's `control` is a live row of
+  the same `subject`.
+- A `live` row proposes `verify`, exit 0, and 1 good signature. Any other row
+  proposes `target-status-rejection`, exit 1, and 0 good signatures. Each row
+  has a total and a threshold of 1.
+- `signer_role` is `subkey`, and the subkey binding's `capability` is `sign`.
+- `hard_revocation_reason` is `KeyCompromised`, `re_legitimation` is false, and
+  the embedded primary-key binding is required.
+
+The constant alone fixes the remaining values, for example the algorithms and
+the signature's kind, data mode, and hash. The checker does not judge those.
 
 Each inspection row holds `case_id`, `family`, `subject`, `control`,
 `state_at_signature`, `independent_other_subject`, `actual_signer_role`,
@@ -213,9 +229,15 @@ metadata follows its common C-through-L status; a disqualified certificate can
 still make its subkey unusable.
 
 For a later producer, a negative case and its control have the same payload,
-detached-signature, and common-packet bytes. The negative certificate's
-top-level packets are its control's followed by exactly the one status packet
-in `delta`. No packet bytes or fingerprints exist in these records.
+detached-signature, and common-packet bytes. The negative certificate has its
+control's top-level packets, byte-equal and in the same order, and exactly the
+one status packet in `delta`. That packet stands where RFC 9580, section 10.1,
+places a signature on its target: a DirectKey or KeyRevocation after the primary
+key and before the subkey, and a SubkeyBinding or SubkeyRevocation after the
+subkey. It is never appended after the subkey's signatures when its target is
+the primary. The builder's review must take its exact place among the
+signatures on the same key from the standard. No packet bytes or fingerprints
+exist in these records.
 
 Diagnostic examples contain authored text, counts, and ordered disjoint
 half-open byte ranges within that text, aligned to UTF-8 boundaries. Counts
@@ -263,14 +285,21 @@ time, record-to-record, range, classification, and lifecycle constraints.
 The explicit source-only commands are:
 
 ```sh
-python3 -B conformance/test-certificate-case-evidence.py
-python3 -B conformance/check-certificate-case-evidence.py fixtures/certificate-case-evidence/inert-bundle-v1.json
+python3 -I -B conformance/test-certificate-case-evidence.py
+python3 -I -B conformance/check-certificate-case-evidence.py fixtures/certificate-case-evidence/inert-bundle-v1.json
 ```
 
 Success prints one JSON line with the evidence class, the record count, and
-`cryptographic_observation: false`, and exits 0. A rejection prints one line to
-standard error, `invalid inert record: ` and the reason in printable ASCII, cut
-to 200 characters, and exits 1.
+`cryptographic_observation: false`, and exits 0. Every other outcome prints no
+success line:
+
+| Exit | Meaning | Line on standard error starts with |
+| ---: | --- | --- |
+| 1 | The bundle was judged and rejected. | `invalid inert record: ` |
+| 2 | The command line was wrong; Python's argument parser prints its own usage message. | `usage: ` |
+| 3 | The bundle was not judged, for example because a file cannot be read, or a schema is damaged or over a limit. | `checker fault: ` |
+
+For exits 1 and 3, the reason follows in printable ASCII, cut to 200 characters.
 
 Read the complete source and its imports before running these commands. They
 read local schema and authored text/JSON; the tests also write inert JSON to a

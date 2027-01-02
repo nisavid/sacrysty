@@ -18,6 +18,8 @@ observational record support or migration evidence for runtime consumers.
 The direct-check limits and the record joins bound only the inert
 certificate-case v1 proposal inputs: the bundle and its seven schemas. No
 accepted record exists, so nothing migrates, and the identifiers stay at v1.
+Those v1 identifiers are for inert records only; an observed record gets a new
+identifier.
 Changing a limit renews the affected reviews.
 
 The umbrella `revoked-or-expired-certificate` row remains reserved, without

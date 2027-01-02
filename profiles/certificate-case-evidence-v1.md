@@ -29,10 +29,11 @@ The schema also fixes its SHA-512 digest. Whole-second UTC times are:
 | T, verifier/policy reference | 2026-09-10T00:00:00Z |
 | L, control lifetime | 2026-09-20T00:00:00Z |
 
-Expiry durations from C are 345600 seconds to E and 1641600 seconds to L.
-The signature has no expiry. Both creation-window flags stay absent: no lower
-bound and the omitted upper bound is exact T. Explicit date-only not-after
-would widen it to 23:59:59Z and is outside this plan.
+Expiry durations from C, each key's creation, are 345600 seconds to E and
+1641600 seconds to L. The signature has no expiry. Both creation-window flags
+stay absent: no lower bound, and the omitted upper bound is expected to be exact
+T. An explicit date-only not-after is expected to widen it to 23:59:59Z and is
+outside this plan. A later run must observe what sqv does.
 
 | Ordered case | Target state at S | Proposed exit | Proposed good/total/threshold |
 | --- | --- | ---: | --- |
@@ -46,18 +47,34 @@ would widen it to 23:59:59Z and is outside this plan.
 Each family prescribes an Ed25519 certification-only primary and signing-only
 subkey created at C, and no user ID. In `signature_form`, the signature is
 detached and binary, made by the subkey at S with SHA-512. In
-`common_control_lifetimes`, the primary's DirectKey and the SubkeyBinding both
-run from C through L, and the SubkeyBinding requires a valid embedded
-primary-key-binding signature. Each negative adds exactly one primary-issued
-status packet to its control, the live control of the same family: a DirectKey
-or SubkeyBinding expiry update at U ending at E, which keeps the `capability`
-of the packet it replaces and, for the SubkeyBinding, its embedded
-primary-key-binding signature; or a KeyRevocation or SubkeyRevocation with
-KeyCompromised at R. Hard revocation has no later re-legitimation. Common
+`common_control_lifetimes`, the primary's DirectKey and the SubkeyBinding are
+both made at C and set their key's expiry at L, and the SubkeyBinding requires a
+valid embedded primary-key-binding signature. Each negative adds exactly one
+primary-issued status packet to its control, the live control of the same
+family: a DirectKey or SubkeyBinding made at U that sets the key's expiry at E,
+which keeps the `capability` of the packet it replaces and, for the
+SubkeyBinding, its embedded primary-key-binding signature; or a KeyRevocation or
+SubkeyRevocation with KeyCompromised at R. The grammar proposal says where that
+packet stands. Hard revocation has no later re-legitimation. Common
 packets, payload, and signature must remain equal; the other subject's
 independent metadata remains live. These are construction requirements, not
 observed packet or key data. The specification schema defines the fields, and
 the grammar proposal states the equations and joins that hold them together.
+
+Even when they are built and run, these six cases cannot show everything about
+a verifier. They leave open whether it:
+
+- treats a hard revocation as hard. Both revocations are dated before S, where a
+  soft one also disqualifies the signature;
+- refuses a signing key that lacks the signing flag or the embedded
+  primary-key-binding signature;
+- checks the status packet's own signature;
+- counts a key's expiry from the key's creation rather than the packet's, since
+  S is a day after E;
+- rejects for the status at all, or only because a packet was added. No control
+  carries a harmless added packet.
+
+Those need cases of their own in a later, separately reviewed increment.
 
 The authored bundle in `fixtures/certificate-case-evidence/` contains no
 OpenPGP material. Its diagnostic text is an inert example without an accepted

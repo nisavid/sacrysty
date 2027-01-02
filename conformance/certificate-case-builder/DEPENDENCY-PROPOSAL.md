@@ -28,11 +28,16 @@ The next builder proposal must decide, or list as open:
    inventory for resolution evidence.
 4. Source implementation of key/signature/revocation construction and inspection
    with exact issuer, target, actual signer, time, capability, cross-signature,
-   and one-packet isolation joins; accepted validity semantics remain fixed.
+   packet position, and one-packet isolation joins; accepted validity semantics
+   remain fixed.
 5. Exact record producers, inspector/validator joins, source tests and review
    on the same candidate, followed by separate build/material/runtime gates.
 6. The OpenPGP key version of both families. RFC 9580 defines version 4 and
-   version 6 keys, and this candidate chooses neither.
+   version 6 keys, and this candidate chooses neither. The choice is not
+   neutral. The review must check whether the standard allows a version 4
+   certificate without a user ID, and `Ed25519` can mean algorithm 27 or, in
+   version 4 only, the legacy algorithm 22. The inspection must record the key
+   version and the algorithm number.
 7. The lowest library version that any build may use. The source commit above
    is release 2.4.0. Seven vulnerabilities published since then affect it,
    RUSTSEC-2026-0609 to RUSTSEC-2026-0615. Release 2.5.0 fixes six of them, and

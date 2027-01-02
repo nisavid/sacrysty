@@ -78,7 +78,9 @@ between records: it derives the complete inspection rows, the diagnostic
 projection, and the result rows from the specification, and rejects with
 `JOIN_INSPECTION_SPECIFICATION`, `JOIN_DIAGNOSTIC_SPECIFICATION`, or
 `JOIN_RESULT_SPECIFICATION`. It does this because constants in separate schemas
-can agree today without anything that keeps them equal. Inspection rows carry
+can agree today without anything that keeps them equal. It also holds the
+accepted decisions on controls, outcomes, signer, and hard revocation itself, so
+that changing every constant together cannot turn one around. Inspection rows carry
 `family`, `subject`, and `control`, and each `delta` carries `capability`, so
 that an expiry update visibly keeps the capability of the packet it replaces.
 
@@ -108,7 +110,10 @@ lock location. This slice selects no crate, features, workspace, toolchain,
 lock-generation recipe, or dependency closure and supplies no completed
 builder or lock. A later source proposal must settle those choices using the
 [pinned Sequoia builder source](https://gitlab.com/sequoia-pgp/sequoia/-/blob/1c9458c45b802bc21f6c7cb357128d6e3d4f49ec/openpgp/src/cert/builder.rs)
-and the owning review. Root Cargo files remain outside this allocation.
+and the owning review. That source grounds the construction only: no build may
+use it, for the reason in item 7 of the
+[dependency proposal](../../conformance/certificate-case-builder/DEPENDENCY-PROPOSAL.md).
+Root Cargo files remain outside this allocation.
 
 The two source-only commands in the contract are the only checks this candidate
 defines. It adds nothing to the whole conformance run, and this record does not
@@ -129,10 +134,10 @@ do not clear these requirements or accept their semantics.
 
 | Requirement | What closes it |
 | --- | --- |
-| Exact hashable grammar | Closed when the producer, the validator, and the implementation and evidence reviews all use the exact schemas, canonical record bytes, typed references, and grammar tests with both valid and invalid records. |
+| Exact hashable grammar | Closed when the producer, the validator, and the implementation and evidence reviews all use the exact schemas, canonical record bytes, typed references, and grammar tests with both valid and invalid records, within the six direct-check limits and with a test at and above each. |
 | Acyclic identity/review lifecycle | Closed when the consumers in the lifecycle, through publication, use backward references and tests against self-references, forward references, a review that reviews itself, and a change to any earlier stage's record, the admission record among them. |
 | Source semantic joins | Closed when acceptance of the implementation uses three things: a producer, validator, profile, registry, manifest, tests, and documents that agree with one another; the maintainer's actual decision; and authorized receipts tied to the exact source revision. |
-| Packet/construction joins | Closed when the inspector, the validator, and the owning review all use the exact equations and the inert negative tests; the review of actual material and observations follows later. |
+| Packet/construction joins | Closed when the inspector, the validator, and the owning review all use the exact equations and the inert negative tests, and that review has compared the actual certificates with the specification: issuer, target, times, capability, embedded cross-signature, position of the added packet, and one added packet only. |
 | Build/runtime closure | Closed when the later evidence review uses, for every trusted executable, interpreter, and module, observed evidence that its build corresponds to its source and, for each invocation, the observed complete set of what it loaded. |
 | Joined diagnostics | Closed when the validator and the later evidence review use diagnostic grammars tied to their upstream source, bounded half-open ranges, one chain of evidence that ties an invocation's inputs, output, and diagnosis together, and tests of failures caused by something other than the case's status. |
 | Caps, environment, retention | Closed when the later reviews of the process and of its post-exit delivery use the maintained limits and evidence of success, failure, and cleanup; authored tests alone support no claim about a run. |

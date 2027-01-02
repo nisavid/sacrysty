@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Proposed inert certificate-case record validation; no cryptographic operations."""
+"""Proposed inert certificate-case record validation; its only cryptography is SHA-2 digests."""
 
 import argparse
 from datetime import datetime
@@ -27,6 +27,10 @@ MAX_DEPTH = 32
 MAX_CONTAINER_ITEMS = 64
 
 CASE_COUNT = 6
+# What the accepted rule expects of a signature made in each state.
+OUTCOME_MEMBERS = ("proposed_outcome", "proposed_exit", "proposed_good", "proposed_total", "threshold")
+LIVE_OUTCOME = ["verify", 0, 1, 1, 1]
+REJECTED_OUTCOME = ["target-status-rejection", 1, 0, 1, 1]
 EXPIRY_SECONDS = {"E": 345600, "L": 1641600}
 # Each of these schema keywords takes effect only beside its own type.
 KEYWORD_TYPES = {"properties": "object", "required": "object", "additionalProperties": "object",
@@ -36,6 +40,10 @@ KEYWORD_TYPES = {"properties": "object", "required": "object", "additionalProper
 
 class EvidenceError(ValueError):
     """The inert record does not satisfy the proposed source grammar."""
+
+
+class SchemaFault(Exception):
+    """A schema source is unusable, so no bundle can be judged against it."""
 
 
 def read_bounded(path, limit):
@@ -169,8 +177,13 @@ def canonical_bytes(value):
 
 def load_schemas(directory):
     """Read seven fixed local schema sources; references never fetch remote data."""
-    return {name: load_record(read_bounded(Path(directory) / (name + "-v1.schema.json"), MAX_SCHEMA_BYTES))
-            for name in ("definitions",) + FAMILIES}
+    schemas = {}
+    for name in ("definitions",) + FAMILIES:
+        try:
+            schemas[name] = load_record(read_bounded(Path(directory) / (name + "-v1.schema.json"), MAX_SCHEMA_BYTES))
+        except EvidenceError as error:
+            raise SchemaFault(f"{name}: {error}") from error
+    return schemas
 
 
 def _instant(value):
@@ -244,11 +257,21 @@ def derive_inspection_rows(specification):
         underivable("the status policy allows re-legitimation")
     if policy["independent_other_subject_meaning"] != "independent-metadata-only":
         underivable("the other subject's meaning is not independent metadata")
+    if policy["hard_revocation_reason"] != "KeyCompromised":
+        underivable("the hard revocation reason is not KeyCompromised")
+    if (construction["signature_form"]["signer_role"] != "subkey"
+            or lifetimes["subkey_binding"]["capability"] != "sign"):
+        underivable("the signer is not a signing subkey")
     controls = {"certificate": ("primary_direct_key", "subkey_binding", "KeyRevocation"),
                 "signing-subkey": ("subkey_binding", "primary_direct_key", "SubkeyRevocation")}
 
+    cases = specification["cases"]
+    live_subjects = {case["id"]: case["subject"] for case in cases if case["state_at_signature"] == "live"}
+    if len({case["id"] for case in cases}) != len(cases):
+        underivable("a case id is repeated")
+
     rows = []
-    for case in specification["cases"]:
+    for case in cases:
         if case["subject"] not in controls:
             underivable("unknown subject")
         own_name, other_name, revocation_packet = controls[case["subject"]]
@@ -261,6 +284,10 @@ def derive_inspection_rows(specification):
         is_control = case["control"] == case["id"]
         if is_control != (state == "live"):
             underivable("a live row is its own control, and no other row is")
+        if case["family"] != case["subject"]:
+            underivable("a row's family is not its subject")
+        if live_subjects.get(case["control"]) != case["subject"]:
+            underivable("a row's control is not a live row of the same subject")
         if state != "live":
             delta.update(issuer=own["issuer"], target=own["target"], added_packet_count=1)
         if state == "expired":
@@ -272,6 +299,9 @@ def derive_inspection_rows(specification):
                          reason=policy["hard_revocation_reason"])
         elif state != "live":
             underivable("unknown state at signature")
+        outcome = LIVE_OUTCOME if is_control else REJECTED_OUTCOME
+        if canonical_bytes([case[name] for name in OUTCOME_MEMBERS]) != canonical_bytes(outcome):
+            underivable("a row's proposed outcome does not follow from its state")
         rows.append({
             "case_id": case["id"],
             "family": case["family"],
@@ -293,46 +323,48 @@ class EvidenceValidator:
 
     def __init__(self, schemas):
         if set(schemas) != {"definitions", *FAMILIES}:
-            raise EvidenceError("exactly the seven local schemas are required")
+            raise SchemaFault("exactly the seven local schemas are required")
         self.schemas = schemas
         for family, schema in schemas.items():
             if schema.get("$id") != SCHEMA_BASE + family + "/v1":
-                raise EvidenceError("schema identity differs from versioned family")
+                raise SchemaFault("schema identity differs from versioned family")
             if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
-                raise EvidenceError("schema dialect differs")
+                raise SchemaFault("schema dialect differs")
         if schemas["lifecycle"]["properties"]["body"]["properties"]["stage"]["enum"] != list(STAGES):
-            raise EvidenceError("lifecycle schema stages differ from the checker's order")
+            raise SchemaFault("lifecycle schema stages differ from the checker's order")
 
     def _check(self, value, schema, location):
         supported = {"$id", "$schema", "$defs", "$ref", "const", "enum", "type", *KEYWORD_TYPES}
         if set(schema) - supported:
-            raise EvidenceError(f"{location}: unsupported schema keyword")
+            raise SchemaFault(f"{location}: unsupported schema keyword")
         if "$ref" in schema:
             prefix = SCHEMA_BASE + "definitions/v1#/$defs/"
             reference = schema["$ref"]
             if set(schema) != {"$ref"} or not reference.startswith(prefix):
-                raise EvidenceError(f"{location}: only closed local definition references are supported")
+                raise SchemaFault(f"{location}: only closed local definition references are supported")
             name = reference[len(prefix):]
             definition = self.schemas["definitions"].get("$defs", {}).get(name)
             if definition is None:
-                raise EvidenceError(f"{location}: unknown definition {name}")
+                raise SchemaFault(f"{location}: unknown definition {name}")
             return self._check(value, definition, location)
         kind = schema.get("type")
         if any(KEYWORD_TYPES.get(keyword, kind) != kind for keyword in schema):
-            raise EvidenceError(f"{location}: schema keyword does not apply to its type")
+            raise SchemaFault(f"{location}: schema keyword does not apply to its type")
         if "const" in schema and canonical_bytes(value) != canonical_bytes(schema["const"]):
             raise EvidenceError(f"{location}: fixed contract value differs")
         if "enum" in schema and not any(canonical_bytes(value) == canonical_bytes(v) for v in schema["enum"]):
             raise EvidenceError(f"{location}: value outside closed domain")
         types = {"object": dict, "array": list, "string": str, "integer": int}
-        if kind is not None and (kind not in types or type(value) is not types[kind]):
+        if kind is not None and kind not in types:
+            raise SchemaFault(f"{location}: unsupported schema type")
+        if kind is not None and type(value) is not types[kind]:
             raise EvidenceError(f"{location}: expected {kind}")
         if kind == "object":
+            if schema.get("additionalProperties") is not False:
+                raise SchemaFault(f"{location}: object schema must be closed")
             properties = schema.get("properties", {})
             if set(schema.get("required", [])) - value.keys():
                 raise EvidenceError(f"{location}: required member missing")
-            if schema.get("additionalProperties") is not False:
-                raise EvidenceError(f"{location}: object schema must be closed")
             if value.keys() - properties.keys():
                 raise EvidenceError(f"{location}: unknown member")
             for key, item in value.items():
@@ -515,6 +547,11 @@ def check_bundle(path, schema_directory):
     return validator.validate_bundle(load_record(read_bounded(path, MAX_BUNDLE_BYTES)))
 
 
+def _report(prefix, reason):
+    """Print one line; the reason can quote the input, so escape and shorten it."""
+    print(f"{prefix}: {ascii(reason)[1:-1][:200]}", file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path, help="authored inert bundle JSON; no crypto input")
@@ -522,10 +559,12 @@ def main(argv=None):
     root = Path(__file__).resolve().parent.parent
     try:
         count = check_bundle(args.bundle, root / "conformance/certificate-case-builder/schemas")
-    except (EvidenceError, OSError, UnicodeError, RecursionError) as error:
-        # The reason can quote the input, so escape and shorten it for the terminal.
-        print(f"invalid inert record: {ascii(str(error))[1:-1][:200]}", file=sys.stderr)
+    except EvidenceError as error:
+        _report("invalid inert record", str(error))
         return 1
+    except Exception as error:  # the bundle was not judged, so this is not a rejection
+        _report("checker fault", f"{type(error).__name__}: {error}")
+        return 3
     print(json.dumps({"evidence_class": EVIDENCE_CLASS, "inert_documents": count,
                       "cryptographic_observation": False}, sort_keys=True))
     return 0
