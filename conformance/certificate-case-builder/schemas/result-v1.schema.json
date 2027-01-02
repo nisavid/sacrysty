@@ -1,0 +1,120 @@
+{
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "io.nisavid.sacrysty.certificate-case-result/v1"
+    },
+    "evidence_class": {
+      "const": "inert-source-proposal"
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "specification": {
+          "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/specification-reference"
+        },
+        "inspection": {
+          "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/inspection-reference"
+        },
+        "diagnostic": {
+          "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/diagnostic-reference"
+        },
+        "cases": {
+          "const": [
+            {
+              "id": "certificate-live-control",
+              "family": "certificate",
+              "subject": "certificate",
+              "state_at_signature": "live",
+              "control": "certificate-live-control",
+              "proposed_outcome": "verify",
+              "proposed_exit": 0,
+              "proposed_good": 1,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "certificate-expired-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "state_at_signature": "expired",
+              "control": "certificate-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "certificate-hard-revoked-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "state_at_signature": "hard-revoked",
+              "control": "certificate-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "signing-subkey-live-control",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "state_at_signature": "live",
+              "control": "signing-subkey-live-control",
+              "proposed_outcome": "verify",
+              "proposed_exit": 0,
+              "proposed_good": 1,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "signing-subkey-expired-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "state_at_signature": "expired",
+              "control": "signing-subkey-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "signing-subkey-hard-revoked-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "state_at_signature": "hard-revoked",
+              "control": "signing-subkey-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            }
+          ]
+        },
+        "observed_verification": {
+          "const": false
+        }
+      },
+      "required": [
+        "specification",
+        "inspection",
+        "diagnostic",
+        "cases",
+        "observed_verification"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema",
+    "evidence_class",
+    "body"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sacrysty.nisavid.io/schemas/certificate-case-result/v1"
+}

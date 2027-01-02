@@ -1,0 +1,115 @@
+{
+  "schema": "io.nisavid.sacrysty.certificate-case-source-inputs/v1",
+  "status": "source-proposal",
+  "sources": [
+    {
+      "path": "AGENTS.md",
+      "revision": "babd4ddca440a27351531a7c5eb2416adb4a76f0",
+      "bytes": 5212,
+      "sha256": "268f9b49d090d508f69a2b90cb9a685a99c857de5768f4b82c9f40bdfd2d983d",
+      "classification": "public-source",
+      "role": "repository instructions",
+      "url": "https://github.com/nisavid/sacrysty/blob/babd4ddca440a27351531a7c5eb2416adb4a76f0/AGENTS.md"
+    },
+    {
+      "path": "CONTEXT.md",
+      "revision": "babd4ddca440a27351531a7c5eb2416adb4a76f0",
+      "bytes": 2686,
+      "sha256": "93a05f83fc945cf69e0711535daafde30ffbf9b3d323717e502640ec6c4b69d9",
+      "classification": "public-source",
+      "role": "source crosswalk and ownership",
+      "url": "https://github.com/nisavid/sacrysty/blob/babd4ddca440a27351531a7c5eb2416adb4a76f0/CONTEXT.md"
+    },
+    {
+      "path": "GLOSSARY.md",
+      "revision": "babd4ddca440a27351531a7c5eb2416adb4a76f0",
+      "bytes": 362,
+      "sha256": "1ec8533d1ba9b953a3001a877b73c91bb3a4cd27c3564a89aeba1b7bf99b4a0b",
+      "classification": "public-source",
+      "role": "accepted terms",
+      "url": "https://github.com/nisavid/sacrysty/blob/babd4ddca440a27351531a7c5eb2416adb4a76f0/GLOSSARY.md"
+    },
+    {
+      "path": "profiles/signing-v1.md",
+      "revision": "6157b9171539ddfa7d181b9bc13d539346f9e23d",
+      "bytes": 1499,
+      "sha256": "54cc50a1c5223ce050b8e40f6cdfd978f04b65cbac809dd6e46fa67e5723d620",
+      "classification": "public-source",
+      "role": "existing signing contract",
+      "url": "https://github.com/nisavid/sacrysty/blob/6157b9171539ddfa7d181b9bc13d539346f9e23d/profiles/signing-v1.md"
+    },
+    {
+      "path": "fixtures/cases-v1.toml",
+      "revision": "6157b9171539ddfa7d181b9bc13d539346f9e23d",
+      "bytes": 912,
+      "sha256": "bda43113624d4e321565547a3d2c7fed759f99632dfc4087dae83fd99d4fec14",
+      "classification": "public-source",
+      "role": "reserved umbrella",
+      "url": "https://github.com/nisavid/sacrysty/blob/6157b9171539ddfa7d181b9bc13d539346f9e23d/fixtures/cases-v1.toml"
+    },
+    {
+      "path": "fixtures/signing/message.bin",
+      "revision": "6157b9171539ddfa7d181b9bc13d539346f9e23d",
+      "bytes": 46,
+      "sha256": "9b8c59996b1e0f73e21a021ec440532c83e651eba8c71ec3ba4578fea292e5ee",
+      "classification": "public-source",
+      "role": "exact public payload",
+      "url": "https://github.com/nisavid/sacrysty/blob/6157b9171539ddfa7d181b9bc13d539346f9e23d/fixtures/signing/message.bin"
+    },
+    {
+      "path": "conformance/sq_evidence_process.py",
+      "revision": "6157b9171539ddfa7d181b9bc13d539346f9e23d",
+      "bytes": 21241,
+      "sha256": "2a8c54558f1b75dd511bf89df934c230e8e710ca9534c056aa7c902ee245fe60",
+      "classification": "public-source",
+      "role": "maintained process source; not invoked",
+      "url": "https://github.com/nisavid/sacrysty/blob/6157b9171539ddfa7d181b9bc13d539346f9e23d/conformance/sq_evidence_process.py"
+    },
+    {
+      "path": "conformance/sq-evidence-lib.sh",
+      "revision": "6157b9171539ddfa7d181b9bc13d539346f9e23d",
+      "bytes": 14647,
+      "sha256": "85ded54735337d94eed8efa6e68dc473c545159241a58e60ceb7e1e9e0cd378e",
+      "classification": "public-source",
+      "role": "maintained process shell source; not invoked",
+      "url": "https://github.com/nisavid/sacrysty/blob/6157b9171539ddfa7d181b9bc13d539346f9e23d/conformance/sq-evidence-lib.sh"
+    },
+    {
+      "path": "scripts/check-conformance.sh",
+      "revision": "6157b9171539ddfa7d181b9bc13d539346f9e23d",
+      "bytes": 5191,
+      "sha256": "cede4fbaba78b7d439fb38e3c91cad790d41a1fcfdd60a9d140b21466a6d0110",
+      "classification": "public-source",
+      "role": "maintained whole-run entrypoint; not invoked",
+      "url": "https://github.com/nisavid/sacrysty/blob/6157b9171539ddfa7d181b9bc13d539346f9e23d/scripts/check-conformance.sh"
+    },
+    {
+      "path": "docs/agents/genesis-validation.md",
+      "revision": "babd4ddca440a27351531a7c5eb2416adb4a76f0",
+      "bytes": 13284,
+      "sha256": "186cebd0c96ebe5cab64ffb840222264aaa07156a42940c143abeed1ed9b09b7",
+      "classification": "public-source",
+      "role": "maintained genesis procedure; not invoked",
+      "url": "https://github.com/nisavid/sacrysty/blob/babd4ddca440a27351531a7c5eb2416adb4a76f0/docs/agents/genesis-validation.md"
+    },
+    {
+      "path": "scripts/check-repository.sh",
+      "revision": "babd4ddca440a27351531a7c5eb2416adb4a76f0",
+      "bytes": 1422,
+      "sha256": "8fa0a3030c3786b7a4c5bf3c18d282dace5dfd7f7b769be0e22579cc86ee15f0",
+      "classification": "public-source",
+      "role": "file/text policy check",
+      "url": "https://github.com/nisavid/sacrysty/blob/babd4ddca440a27351531a7c5eb2416adb4a76f0/scripts/check-repository.sh"
+    },
+    {
+      "path": "docs/agents/commit-signing.md",
+      "revision": "babd4ddca440a27351531a7c5eb2416adb4a76f0",
+      "bytes": 18708,
+      "sha256": "7b53dfec102322e03258a5052b5c8e27b101d82b37fc7fe4c80bd930f2a5e5d2",
+      "classification": "public-source",
+      "role": "contribution-signing procedure; no signing performed",
+      "url": "https://github.com/nisavid/sacrysty/blob/babd4ddca440a27351531a7c5eb2416adb4a76f0/docs/agents/commit-signing.md"
+    }
+  ],
+  "candidate_inventory": "The candidate's own files are identified by its Git revision and tree, not here; this file holds neither its own digest nor any review or approval identity."
+}

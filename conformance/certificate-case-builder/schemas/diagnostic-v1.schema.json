@@ -1,0 +1,116 @@
+{
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "io.nisavid.sacrysty.certificate-case-diagnostic/v1"
+    },
+    "evidence_class": {
+      "const": "inert-source-proposal"
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "specification": {
+          "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/specification-reference"
+        },
+        "rule_binding": {
+          "const": "pending-owning-review"
+        },
+        "counts_are_telemetry": {
+          "const": true
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "case_id": {
+                "type": "string",
+                "enum": [
+                  "certificate-live-control",
+                  "certificate-expired-at-signature",
+                  "certificate-hard-revoked-at-signature",
+                  "signing-subkey-live-control",
+                  "signing-subkey-expired-at-signature",
+                  "signing-subkey-hard-revoked-at-signature"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "spans": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "end": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "label": {
+                      "const": "inert-marker"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "end",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0
+              },
+              "good": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "total": {
+                "const": 1
+              },
+              "threshold": {
+                "const": 1
+              }
+            },
+            "required": [
+              "case_id",
+              "text",
+              "spans",
+              "good",
+              "total",
+              "threshold"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 6,
+          "maxItems": 6
+        },
+        "observed_streams": {
+          "const": false
+        }
+      },
+      "required": [
+        "specification",
+        "rule_binding",
+        "counts_are_telemetry",
+        "samples",
+        "observed_streams"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema",
+    "evidence_class",
+    "body"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sacrysty.nisavid.io/schemas/certificate-case-diagnostic/v1"
+}

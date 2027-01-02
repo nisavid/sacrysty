@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "io.nisavid.sacrysty.certificate-case-lifecycle/v1"
+    },
+    "evidence_class": {
+      "const": "inert-source-proposal"
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "stage": {
+          "type": "string",
+          "enum": [
+            "implementation-packet",
+            "review",
+            "acceptance",
+            "consumption",
+            "authority",
+            "execution-delivery",
+            "post-exit-delivery",
+            "genesis-completion",
+            "evidence-review",
+            "admission",
+            "publication"
+          ]
+        },
+        "subject": {
+          "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/specification-reference"
+        },
+        "predecessors": {
+          "type": "array",
+          "items": {
+            "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/lifecycle-reference"
+          },
+          "minItems": 0,
+          "maxItems": 1
+        },
+        "decision": {
+          "const": "not-accepted"
+        },
+        "effects": {
+          "const": "none"
+        }
+      },
+      "required": [
+        "stage",
+        "subject",
+        "predecessors",
+        "decision",
+        "effects"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema",
+    "evidence_class",
+    "body"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sacrysty.nisavid.io/schemas/certificate-case-lifecycle/v1"
+}

@@ -1,0 +1,196 @@
+{
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "io.nisavid.sacrysty.certificate-case-inspection/v1"
+    },
+    "evidence_class": {
+      "const": "inert-source-proposal"
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "specification": {
+          "$ref": "https://sacrysty.nisavid.io/schemas/certificate-case-definitions/v1#/$defs/specification-reference"
+        },
+        "cases": {
+          "const": [
+            {
+              "case_id": "certificate-live-control",
+              "family": "certificate",
+              "subject": "certificate",
+              "control": "certificate-live-control",
+              "state_at_signature": "live",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "none",
+                "issuer": "none",
+                "target": "none",
+                "created_at": null,
+                "expires_at": null,
+                "capability": null,
+                "reason": null,
+                "added_packet_count": 0
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "control"
+            },
+            {
+              "case_id": "certificate-expired-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "control": "certificate-live-control",
+              "state_at_signature": "expired",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "DirectKey",
+                "issuer": "primary",
+                "target": "primary",
+                "created_at": "2026-09-01T00:00:01Z",
+                "expires_at": "2026-09-05T00:00:00Z",
+                "capability": "certify",
+                "reason": null,
+                "added_packet_count": 1
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "equal-common-bytes-plus-one-status-packet"
+            },
+            {
+              "case_id": "certificate-hard-revoked-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "control": "certificate-live-control",
+              "state_at_signature": "hard-revoked",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "KeyRevocation",
+                "issuer": "primary",
+                "target": "primary",
+                "created_at": "2026-09-05T00:00:00Z",
+                "expires_at": null,
+                "capability": null,
+                "reason": "KeyCompromised",
+                "added_packet_count": 1
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "equal-common-bytes-plus-one-status-packet"
+            },
+            {
+              "case_id": "signing-subkey-live-control",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "control": "signing-subkey-live-control",
+              "state_at_signature": "live",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "none",
+                "issuer": "none",
+                "target": "none",
+                "created_at": null,
+                "expires_at": null,
+                "capability": null,
+                "reason": null,
+                "added_packet_count": 0
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "control"
+            },
+            {
+              "case_id": "signing-subkey-expired-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "control": "signing-subkey-live-control",
+              "state_at_signature": "expired",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "SubkeyBinding",
+                "issuer": "primary",
+                "target": "subkey",
+                "created_at": "2026-09-01T00:00:01Z",
+                "expires_at": "2026-09-05T00:00:00Z",
+                "capability": "sign",
+                "reason": null,
+                "added_packet_count": 1
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "equal-common-bytes-plus-one-status-packet"
+            },
+            {
+              "case_id": "signing-subkey-hard-revoked-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "control": "signing-subkey-live-control",
+              "state_at_signature": "hard-revoked",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "SubkeyRevocation",
+                "issuer": "primary",
+                "target": "subkey",
+                "created_at": "2026-09-05T00:00:00Z",
+                "expires_at": null,
+                "capability": null,
+                "reason": "KeyCompromised",
+                "added_packet_count": 1
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "equal-common-bytes-plus-one-status-packet"
+            }
+          ]
+        },
+        "observed_material": {
+          "const": false
+        }
+      },
+      "required": [
+        "specification",
+        "cases",
+        "observed_material"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema",
+    "evidence_class",
+    "body"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sacrysty.nisavid.io/schemas/certificate-case-inspection/v1"
+}

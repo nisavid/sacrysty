@@ -1,0 +1,664 @@
+{
+  "schema": "io.nisavid.sacrysty.certificate-case-inert-bundle/v1",
+  "evidence_class": "inert-source-proposal",
+  "sources": [
+    {
+      "identity": "fixtures/signing/message.bin",
+      "family": "public-source",
+      "content_utf8": "Sacrysty reusable signing profile fixture v1.\n"
+    }
+  ],
+  "records": [
+    {
+      "identity": "specification",
+      "record": {
+        "schema": "io.nisavid.sacrysty.certificate-case-specification/v1",
+        "evidence_class": "inert-source-proposal",
+        "body": {
+          "decisions": [
+            "Owned validity rule plus tool observations (Recommended)",
+            "Expiry and revocation separately (Recommended)",
+            "Certificate and signing subkey separately (Recommended)",
+            "Accept the proposed validity rule (Recommended)",
+            "Hard revocation; no re-legitimation (Recommended)",
+            "Accept this bounded input/time plan (Recommended)",
+            "Signing capability applies only to the actual signing key (Recommended)",
+            "Keep the reviewed builder source and lock in the repository (Recommended)"
+          ],
+          "payload": {
+            "path": "fixtures/signing/message.bin",
+            "revision": "6157b9171539ddfa7d181b9bc13d539346f9e23d",
+            "git_blob": "f4bc09428ad5d7f0b63dfaac6db88b01a04e0827",
+            "bytes": 46,
+            "sha256": "9b8c59996b1e0f73e21a021ec440532c83e651eba8c71ec3ba4578fea292e5ee",
+            "sha512": "cbb59fae2338d7b43a04183c701f60b98058fd32b92b79d15b9e5169efcb74d49db0f4ded856bf22704103df59257917f26b8d797d39026c1bc5f01b1303ee8f"
+          },
+          "times": {
+            "C": "2026-09-01T00:00:00Z",
+            "U": "2026-09-01T00:00:01Z",
+            "E": "2026-09-05T00:00:00Z",
+            "R": "2026-09-05T00:00:00Z",
+            "S": "2026-09-06T00:00:00Z",
+            "T": "2026-09-10T00:00:00Z",
+            "L": "2026-09-20T00:00:00Z"
+          },
+          "expiry_seconds_from_C": {
+            "E": 345600,
+            "L": 1641600
+          },
+          "cases": [
+            {
+              "id": "certificate-live-control",
+              "family": "certificate",
+              "subject": "certificate",
+              "state_at_signature": "live",
+              "control": "certificate-live-control",
+              "proposed_outcome": "verify",
+              "proposed_exit": 0,
+              "proposed_good": 1,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "certificate-expired-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "state_at_signature": "expired",
+              "control": "certificate-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "certificate-hard-revoked-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "state_at_signature": "hard-revoked",
+              "control": "certificate-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "signing-subkey-live-control",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "state_at_signature": "live",
+              "control": "signing-subkey-live-control",
+              "proposed_outcome": "verify",
+              "proposed_exit": 0,
+              "proposed_good": 1,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "signing-subkey-expired-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "state_at_signature": "expired",
+              "control": "signing-subkey-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "signing-subkey-hard-revoked-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "state_at_signature": "hard-revoked",
+              "control": "signing-subkey-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            }
+          ],
+          "construction": {
+            "standard": "RFC9580",
+            "primary_algorithm": "Ed25519",
+            "subkey_algorithm": "Ed25519",
+            "created_at": "2026-09-01T00:00:00Z",
+            "user_ids": 0,
+            "signature_form": {
+              "kind": "detached",
+              "data_mode": "binary",
+              "signer_role": "subkey",
+              "created_at": "2026-09-06T00:00:00Z",
+              "expires_at": null,
+              "hash_algorithm": "SHA512"
+            },
+            "common_control_lifetimes": {
+              "primary_direct_key": {
+                "packet": "DirectKey",
+                "issuer": "primary",
+                "target": "primary",
+                "created_at": "2026-09-01T00:00:00Z",
+                "expires_at": "2026-09-20T00:00:00Z",
+                "duration_seconds_from_C": 1641600,
+                "capability": "certify"
+              },
+              "subkey_binding": {
+                "packet": "SubkeyBinding",
+                "issuer": "primary",
+                "target": "subkey",
+                "created_at": "2026-09-01T00:00:00Z",
+                "expires_at": "2026-09-20T00:00:00Z",
+                "duration_seconds_from_C": 1641600,
+                "capability": "sign",
+                "embedded_primary_key_binding": {
+                  "required": true,
+                  "issuer": "subkey",
+                  "target": "primary",
+                  "observation": "required-not-observed"
+                }
+              }
+            },
+            "status_policy": {
+              "hard_revocation_reason": "KeyCompromised",
+              "re_legitimation": false,
+              "status_material": "supplied-certificate",
+              "independent_other_subject_meaning": "independent-metadata-only"
+            }
+          },
+          "verifier": {
+            "time": "20260910",
+            "policy_as_of": "20260910",
+            "signatures": 1,
+            "not_before": null,
+            "not_after": null,
+            "eligibility_at": "embedded-signature-time",
+            "signing_capability_subject": "actual-signing-key",
+            "signature_liveness_at": "2026-09-10T00:00:00Z"
+          },
+          "signing_result_v1": "unchanged",
+          "umbrella": "reserved-without-expected-or-evidence",
+          "support_commitment": "none"
+        }
+      }
+    },
+    {
+      "identity": "inspection",
+      "record": {
+        "schema": "io.nisavid.sacrysty.certificate-case-inspection/v1",
+        "evidence_class": "inert-source-proposal",
+        "body": {
+          "specification": {
+            "identity": "specification",
+            "family": "specification",
+            "bytes": 4295,
+            "sha256": "acf5460f197694b9bf7af99008b57c0728f037c8e14e4b9c74bb1f950429b710"
+          },
+          "cases": [
+            {
+              "case_id": "certificate-live-control",
+              "family": "certificate",
+              "subject": "certificate",
+              "control": "certificate-live-control",
+              "state_at_signature": "live",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "none",
+                "issuer": "none",
+                "target": "none",
+                "created_at": null,
+                "expires_at": null,
+                "capability": null,
+                "reason": null,
+                "added_packet_count": 0
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "control"
+            },
+            {
+              "case_id": "certificate-expired-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "control": "certificate-live-control",
+              "state_at_signature": "expired",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "DirectKey",
+                "issuer": "primary",
+                "target": "primary",
+                "created_at": "2026-09-01T00:00:01Z",
+                "expires_at": "2026-09-05T00:00:00Z",
+                "capability": "certify",
+                "reason": null,
+                "added_packet_count": 1
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "equal-common-bytes-plus-one-status-packet"
+            },
+            {
+              "case_id": "certificate-hard-revoked-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "control": "certificate-live-control",
+              "state_at_signature": "hard-revoked",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "KeyRevocation",
+                "issuer": "primary",
+                "target": "primary",
+                "created_at": "2026-09-05T00:00:00Z",
+                "expires_at": null,
+                "capability": null,
+                "reason": "KeyCompromised",
+                "added_packet_count": 1
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "equal-common-bytes-plus-one-status-packet"
+            },
+            {
+              "case_id": "signing-subkey-live-control",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "control": "signing-subkey-live-control",
+              "state_at_signature": "live",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "none",
+                "issuer": "none",
+                "target": "none",
+                "created_at": null,
+                "expires_at": null,
+                "capability": null,
+                "reason": null,
+                "added_packet_count": 0
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "control"
+            },
+            {
+              "case_id": "signing-subkey-expired-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "control": "signing-subkey-live-control",
+              "state_at_signature": "expired",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "SubkeyBinding",
+                "issuer": "primary",
+                "target": "subkey",
+                "created_at": "2026-09-01T00:00:01Z",
+                "expires_at": "2026-09-05T00:00:00Z",
+                "capability": "sign",
+                "reason": null,
+                "added_packet_count": 1
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "equal-common-bytes-plus-one-status-packet"
+            },
+            {
+              "case_id": "signing-subkey-hard-revoked-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "control": "signing-subkey-live-control",
+              "state_at_signature": "hard-revoked",
+              "independent_other_subject": "live",
+              "actual_signer_role": "subkey",
+              "embedded_primary_key_binding": "required-not-observed",
+              "delta": {
+                "packet": "SubkeyRevocation",
+                "issuer": "primary",
+                "target": "subkey",
+                "created_at": "2026-09-05T00:00:00Z",
+                "expires_at": null,
+                "capability": null,
+                "reason": "KeyCompromised",
+                "added_packet_count": 1
+              },
+              "common_inputs": [
+                "payload",
+                "signature",
+                "common-packets"
+              ],
+              "isolation": "equal-common-bytes-plus-one-status-packet"
+            }
+          ],
+          "observed_material": false
+        }
+      }
+    },
+    {
+      "identity": "diagnostic",
+      "record": {
+        "schema": "io.nisavid.sacrysty.certificate-case-diagnostic/v1",
+        "evidence_class": "inert-source-proposal",
+        "body": {
+          "specification": {
+            "identity": "specification",
+            "family": "specification",
+            "bytes": 4295,
+            "sha256": "acf5460f197694b9bf7af99008b57c0728f037c8e14e4b9c74bb1f950429b710"
+          },
+          "rule_binding": "pending-owning-review",
+          "counts_are_telemetry": true,
+          "samples": [
+            {
+              "case_id": "certificate-live-control",
+              "text": "inert: no verifier executed",
+              "spans": [
+                {
+                  "start": 0,
+                  "end": 6,
+                  "label": "inert-marker"
+                }
+              ],
+              "good": 1,
+              "total": 1,
+              "threshold": 1
+            },
+            {
+              "case_id": "certificate-expired-at-signature",
+              "text": "inert: no verifier executed",
+              "spans": [
+                {
+                  "start": 0,
+                  "end": 6,
+                  "label": "inert-marker"
+                }
+              ],
+              "good": 0,
+              "total": 1,
+              "threshold": 1
+            },
+            {
+              "case_id": "certificate-hard-revoked-at-signature",
+              "text": "inert: no verifier executed",
+              "spans": [
+                {
+                  "start": 0,
+                  "end": 6,
+                  "label": "inert-marker"
+                }
+              ],
+              "good": 0,
+              "total": 1,
+              "threshold": 1
+            },
+            {
+              "case_id": "signing-subkey-live-control",
+              "text": "inert: no verifier executed",
+              "spans": [
+                {
+                  "start": 0,
+                  "end": 6,
+                  "label": "inert-marker"
+                }
+              ],
+              "good": 1,
+              "total": 1,
+              "threshold": 1
+            },
+            {
+              "case_id": "signing-subkey-expired-at-signature",
+              "text": "inert: no verifier executed",
+              "spans": [
+                {
+                  "start": 0,
+                  "end": 6,
+                  "label": "inert-marker"
+                }
+              ],
+              "good": 0,
+              "total": 1,
+              "threshold": 1
+            },
+            {
+              "case_id": "signing-subkey-hard-revoked-at-signature",
+              "text": "inert: no verifier executed",
+              "spans": [
+                {
+                  "start": 0,
+                  "end": 6,
+                  "label": "inert-marker"
+                }
+              ],
+              "good": 0,
+              "total": 1,
+              "threshold": 1
+            }
+          ],
+          "observed_streams": false
+        }
+      }
+    },
+    {
+      "identity": "result",
+      "record": {
+        "schema": "io.nisavid.sacrysty.certificate-case-result/v1",
+        "evidence_class": "inert-source-proposal",
+        "body": {
+          "specification": {
+            "identity": "specification",
+            "family": "specification",
+            "bytes": 4295,
+            "sha256": "acf5460f197694b9bf7af99008b57c0728f037c8e14e4b9c74bb1f950429b710"
+          },
+          "inspection": {
+            "identity": "inspection",
+            "family": "inspection",
+            "bytes": 3735,
+            "sha256": "b0a640bea3c5b705cd2f1ef0419f9c5173099f9562e3b58ac31873e900f9ce78"
+          },
+          "diagnostic": {
+            "identity": "diagnostic",
+            "family": "diagnostic",
+            "bytes": 1400,
+            "sha256": "a7afb3080baafe3e0e21022532cc48befd1e0a1e079ae2f0c4be218c812aefc5"
+          },
+          "cases": [
+            {
+              "id": "certificate-live-control",
+              "family": "certificate",
+              "subject": "certificate",
+              "state_at_signature": "live",
+              "control": "certificate-live-control",
+              "proposed_outcome": "verify",
+              "proposed_exit": 0,
+              "proposed_good": 1,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "certificate-expired-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "state_at_signature": "expired",
+              "control": "certificate-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "certificate-hard-revoked-at-signature",
+              "family": "certificate",
+              "subject": "certificate",
+              "state_at_signature": "hard-revoked",
+              "control": "certificate-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "signing-subkey-live-control",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "state_at_signature": "live",
+              "control": "signing-subkey-live-control",
+              "proposed_outcome": "verify",
+              "proposed_exit": 0,
+              "proposed_good": 1,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "signing-subkey-expired-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "state_at_signature": "expired",
+              "control": "signing-subkey-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            },
+            {
+              "id": "signing-subkey-hard-revoked-at-signature",
+              "family": "signing-subkey",
+              "subject": "signing-subkey",
+              "state_at_signature": "hard-revoked",
+              "control": "signing-subkey-live-control",
+              "proposed_outcome": "target-status-rejection",
+              "proposed_exit": 1,
+              "proposed_good": 0,
+              "proposed_total": 1,
+              "threshold": 1
+            }
+          ],
+          "observed_verification": false
+        }
+      }
+    },
+    {
+      "identity": "provenance",
+      "record": {
+        "schema": "io.nisavid.sacrysty.certificate-case-provenance/v1",
+        "evidence_class": "inert-source-proposal",
+        "body": {
+          "entries": [
+            {
+              "artifact": {
+                "identity": "fixtures/signing/message.bin",
+                "family": "public-source",
+                "bytes": 46,
+                "sha256": "9b8c59996b1e0f73e21a021ec440532c83e651eba8c71ec3ba4578fea292e5ee"
+              },
+              "classification": "public-source",
+              "roles": [
+                "payload"
+              ],
+              "aliases": []
+            },
+            {
+              "artifact": {
+                "identity": "specification",
+                "family": "specification",
+                "bytes": 4295,
+                "sha256": "acf5460f197694b9bf7af99008b57c0728f037c8e14e4b9c74bb1f950429b710"
+              },
+              "classification": "inert-source-proposal",
+              "roles": [
+                "specification"
+              ],
+              "aliases": []
+            },
+            {
+              "artifact": {
+                "identity": "inspection",
+                "family": "inspection",
+                "bytes": 3735,
+                "sha256": "b0a640bea3c5b705cd2f1ef0419f9c5173099f9562e3b58ac31873e900f9ce78"
+              },
+              "classification": "inert-source-proposal",
+              "roles": [
+                "inspection"
+              ],
+              "aliases": []
+            },
+            {
+              "artifact": {
+                "identity": "diagnostic",
+                "family": "diagnostic",
+                "bytes": 1400,
+                "sha256": "a7afb3080baafe3e0e21022532cc48befd1e0a1e079ae2f0c4be218c812aefc5"
+              },
+              "classification": "inert-source-proposal",
+              "roles": [
+                "diagnostic"
+              ],
+              "aliases": []
+            },
+            {
+              "artifact": {
+                "identity": "result",
+                "family": "result",
+                "bytes": 2235,
+                "sha256": "f581ebfc6f092fdaacf797d4d9c8a3a033fa187be940f67c80e2eb5ba6e14332"
+              },
+              "classification": "inert-source-proposal",
+              "roles": [
+                "result"
+              ],
+              "aliases": []
+            }
+          ],
+          "scope": "inert-record-example",
+          "private_material": "excluded"
+        }
+      }
+    },
+    {
+      "identity": "implementation-packet",
+      "record": {
+        "schema": "io.nisavid.sacrysty.certificate-case-lifecycle/v1",
+        "evidence_class": "inert-source-proposal",
+        "body": {
+          "stage": "implementation-packet",
+          "subject": {
+            "identity": "specification",
+            "family": "specification",
+            "bytes": 4295,
+            "sha256": "acf5460f197694b9bf7af99008b57c0728f037c8e14e4b9c74bb1f950429b710"
+          },
+          "predecessors": [],
+          "decision": "not-accepted",
+          "effects": "none"
+        }
+      }
+    }
+  ]
+}
