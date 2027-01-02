@@ -54,11 +54,11 @@ and the fresh-checkout instruction. A failed Git comparison or tree read
 has its own diagnostic. The runner checks each tracked entry's type,
 mode, and bytes and rejects extra entries, including empty directories and
 ignored bytecode caches. Git ignore rules, index flags, replacement refs, and
-an alternate index, object store, or worktree set in the environment cannot
-hide these changes. After both modes finish, the runner checks the revision,
-index, and files on disk again. A change at that point, including a move to
-another commit with the same tree, produces a failed result with `clean_after`
-set to `false`, even when both checker exits are zero.
+an alternate index, ref store, object store, or worktree set in the environment
+cannot hide these changes. After both modes finish, the runner checks the
+revision, index, and files on disk again. A change at that point, including a
+move to another commit with the same tree, produces a failed result with
+`clean_after` set to `false`, even when both checker exits are zero.
 
 The result records the seven SHA-256 entries that passed preflight. The
 harness independently hashes those files and reads the expected revision

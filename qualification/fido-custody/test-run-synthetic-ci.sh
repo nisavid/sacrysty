@@ -585,6 +585,31 @@ test_alternate_index_cannot_hide_staged_change() {
   [[ ! -e $result ]]
 }
 
+test_ambient_storage_cannot_hide_other_source() {
+  local clean="$scratch_directory/ambient-storage-clean" moved="$scratch_directory/ambient-storage-moved"
+  local empty="$scratch_directory/ambient-storage-empty" variable checkout location reason output result
+  clone_checkout "$source_root" "$clean"
+  clone_checkout "$source_root" "$moved"
+  git -C "$moved" -c user.name=Disposable -c user.email=disposable@example.invalid -c commit.gpgsign=false \
+    commit --quiet --allow-empty --message 'Disposable other commit.'
+  clone_checkout "$source_root" "$empty"
+  rm -rf -- "${empty:?}/.git/objects/pack"
+  # Git versions that don't know a variable ignore it, and the refusal is the same.
+  for variable in GIT_REF_STORAGE_FORMAT GIT_REFERENCE_BACKEND GIT_OBJECT_STORAGE_FORMAT; do
+    checkout=$moved location="$clean/.git" reason='source revision mismatch'
+    if [[ $variable == GIT_OBJECT_STORAGE_FORMAT ]]; then
+      checkout=$empty location="$clean/.git/objects" reason='cannot resolve source checkout HEAD'
+    fi
+    result="$scratch_directory/$variable-result" output="$scratch_directory/$variable.log"
+    if env "$variable=files://$location" bash "$runner" "$checkout" "$result" "$(uname -m)" "$python_executable" >"$output" 2>&1; then
+      printf 'runner accepted another source hidden by %s\n' "$variable" >&2
+      return 1
+    fi
+    grep -F "$reason" "$output" >/dev/null
+    [[ ! -e $result ]]
+  done
+}
+
 test_source_lookup_failures() {
   local kind=$1 checkout="$scratch_directory/lookup-$1" reason runner_reason state=preserved
   case $kind in
@@ -1010,7 +1035,7 @@ main() {
   fi
 
   local prerequisite script_path script_directory
-  for prerequisite in bash chmod cmp cp git grep ln mkdir mktemp realpath rm uname; do
+  for prerequisite in bash chmod cmp cp env git grep ln mkdir mktemp realpath rm uname; do
     if ! command -v "$prerequisite" >/dev/null; then
       printf 'required command is unavailable: %s\n' "$prerequisite" >&2
       return 2
@@ -1088,6 +1113,7 @@ main() {
   test_line_break_in_executed_path_is_rejected
   test_ambient_git_worktree_cannot_move_boundary
   test_alternate_index_cannot_hide_staged_change
+  test_ambient_storage_cannot_hide_other_source
   test_uncommitted_evidence_is_rejected .github/workflows/fido-custody-qualification.yml
   test_uncommitted_evidence_is_rejected qualification/fido-custody/preparation-2026-09-16.md
   for kind in index tree; do
